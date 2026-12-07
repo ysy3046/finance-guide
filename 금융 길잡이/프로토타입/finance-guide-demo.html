@@ -1,0 +1,897 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style></head><body>
+<title>초록은행 금융 길잡이 프로토타입</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: 데스크톱은 아이폰 프레임 안 402×874 화면, 모바일은 화면 전체.
+   홈 → 바텀시트(탑 페이지) → 툴팁 → 하단 탭(홈 · 전체 메뉴 · 금융 길잡이 · 상담). 화면 내부 색은 Figma 시안 고정 */
+:root{
+  --stage:#e7ebe7; --stage-fg:#5f6b62; --stage-btn:#ffffff;
+  --frame-a:#d9e1da; --frame-b:#a9b6ab; --bezel:#0b0d0c;
+  --accent:#008E24; --accent-dk:#004E14; --accent-lt:#E6F4EA; --path-line:#CFE6D5; --accent-txt:#008621;
+  --ink:#233027; --ink-2:#191F28; --sub:#6B7684; --sub-g:#6B8470; --mute:#8B95A1; --chev:#B0B8C1;
+  --bg:#F8F8F8; --card:#FFFFFF; --line:#F2F4F6; --chip-line:#E5EBE6; --track:#EEF1EE;
+  --red:#F04452; --red-2:#E6606B;
+  --g1:#26E055; --g2:#02A92B; --top-end:#EBFFEF; --firefly:#7CFF9E;
+  --toast:rgba(35,48,39,.94);
+  --font:"Inter","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--stage:#151816;--stage-fg:#8d978f;--stage-btn:#262b27;--frame-a:#4a524b;--frame-b:#2a302b;color-scheme:dark}}
+:root[data-theme="dark"]{--stage:#151816;--stage-fg:#8d978f;--stage-btn:#262b27;--frame-a:#4a524b;--frame-b:#2a302b;color-scheme:dark}
+
+html,body{height:100%}
+body{background:var(--stage);font-family:var(--font);margin:0;overflow:hidden;-webkit-font-smoothing:antialiased;letter-spacing:-.2px}
+button{font-family:inherit;letter-spacing:inherit;color:var(--ink)}
+.stage{height:100%;display:flex;align-items:center;justify-content:center}
+.phone-wrap{transform-origin:center center}
+.phone{position:relative;width:402px;height:874px;padding:12px;border-radius:68px;background:linear-gradient(145deg,var(--frame-a),var(--frame-b) 55%,var(--frame-a));box-shadow:0 30px 60px -20px rgba(0,0,0,.35),inset 0 0 0 2px rgba(255,255,255,.4)}
+.phone::before,.phone::after{content:"";position:absolute;background:var(--frame-b);border-radius:3px}
+.phone::before{left:-4px;top:180px;width:5px;height:60px;box-shadow:0 80px 0 var(--frame-b),0 150px 0 var(--frame-b)}
+.phone::after{right:-4px;top:250px;width:5px;height:90px}
+.screen{position:relative;width:100%;height:100%;border-radius:56px;overflow:hidden;background:var(--bg);box-shadow:0 0 0 4px var(--bezel);isolation:isolate}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:122px;height:35px;border-radius:20px;background:#000;z-index:60}
+.status{position:absolute;top:0;left:0;right:0;height:54px;padding:4px 34px 0 46px;display:flex;align-items:center;justify-content:space-between;z-index:59;color:#000;font:600 17px var(--font);letter-spacing:-.3px;pointer-events:none}
+.status .r{display:flex;align-items:center;gap:5px}
+.status .net{font-size:14px;font-weight:600}
+.batt{background:#34C759;color:#fff;font-size:11px;font-weight:700;border-radius:5px;padding:0 5px;height:15px;line-height:15px}
+
+/* 화면과 전환 */
+.view{position:absolute;inset:0;display:flex;flex-direction:column;padding-top:54px;background:var(--bg);transition:transform .45s cubic-bezier(.32,.72,0,1),opacity .45s}
+.view.off-right{transform:translateX(100%)}
+.view.off-left{transform:translateX(-28%);opacity:.4}
+.view.tabhide{visibility:hidden;transition:none}
+.scroll{position:relative;flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.endpad{height:120px}
+.back{width:44px;height:44px;margin:10px 0 0 12px;display:grid;place-items:center;background:none;border:0;cursor:pointer;border-radius:12px}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rise{opacity:1}
+.play .rise{animation:rise .65s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--d,0) * 70ms)}
+@keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+.chev{flex:none}
+
+/* ---------- 하단 탭 ---------- */
+.navfade{position:absolute;left:0;right:0;bottom:0;height:134px;background:linear-gradient(180deg,rgba(248,248,248,0),var(--bg) 45%);pointer-events:none;z-index:30}
+.nav{position:absolute;left:22px;right:22px;bottom:25px;height:63px;border-radius:32px;background:#fff;box-shadow:0 6px 20px rgba(35,48,39,.12);display:grid;grid-template-columns:repeat(4,1fr);padding:5px;z-index:32}
+.nav .pill{position:absolute;top:5px;left:5px;height:53px;width:calc((100% - 10px)/4);border-radius:27px;background:var(--accent-lt);transition:transform .38s cubic-bezier(.32,.72,0,1)}
+.nav button{position:relative;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11.5px;font-weight:500;color:var(--ink);cursor:pointer}
+.nav button[aria-current="page"]{color:var(--accent);font-weight:700}
+.nav svg{display:block}
+
+/* ---------- 툴팁 (바닥에서 솟아오름) ---------- */
+.tip{position:absolute;left:14px;right:14px;bottom:92px;z-index:33;display:none}
+.tip.show{display:block}
+.tip .card{position:relative;display:flex;align-items:center;gap:4px;padding:13px 20px 13px 10px;border-radius:22px;background:#fff;box-shadow:0 10px 30px -6px rgba(0,40,12,.22);cursor:pointer;transform-origin:62.5% 100%}
+.tip .card::after{content:"";position:absolute;bottom:-9px;left:calc(62.5% - 12.25px);width:18px;height:10px;background:#fff;clip-path:polygon(0 0,100% 0,50% 100%)}
+.tip.show .card{animation:emerge .75s cubic-bezier(.3,1.35,.55,1) both,bob 2.6s ease-in-out .9s infinite}
+@keyframes emerge{from{transform:translateY(115%);clip-path:inset(0 0 115% 0 round 22px)}to{transform:none;clip-path:inset(-20px -20px -14px -20px round 22px)}}
+@keyframes bob{0%,100%{translate:0 0}50%{translate:0 -4px}}
+.tip .tx{flex:1;min-width:0}
+.tip b{display:block;font-size:16px;font-weight:700;line-height:23px;color:var(--ink)}
+.tip b em{font-style:normal;color:var(--accent-txt)}
+.tip small{display:block;margin-top:4px;font-size:13px;font-weight:500;color:var(--ink)}
+.tip .x{position:absolute;top:12px;right:12px;width:24px;height:24px;border-radius:50%;border:0;padding:0;background:#3A4A3F;display:grid;place-items:center;cursor:pointer}
+.tip svg{flex:none}
+
+/* ---------- 바텀시트 ---------- */
+.sheet-layer{position:absolute;inset:0;z-index:50;pointer-events:none}
+.sheet-layer.open{pointer-events:auto}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.45);opacity:0;transition:opacity .35s}
+.sheet-layer.open .dim{opacity:1}
+.sheet{position:absolute;left:10px;right:10px;bottom:40px;height:651px;border-radius:32px;overflow:hidden;background:linear-gradient(180deg,#fff 0%,#fff 45%,var(--top-end) 100%);box-shadow:0 -4px 28px rgba(0,0,0,.12);transform:translateY(calc(100% + 60px));transition:transform .55s cubic-bezier(.32,.72,0,1);display:flex;flex-direction:column;align-items:center;touch-action:none}
+.sheet-layer.open .sheet{transform:none}
+.sheet>*:not(.flies){z-index:1}
+.flies{position:absolute;inset:0;pointer-events:none;z-index:0}
+.fly{position:absolute;width:var(--s);height:var(--s);border-radius:50%;background:var(--firefly);box-shadow:0 0 4px 1px rgba(92,255,140,.6),0 0 10px 4px rgba(92,255,140,.22);opacity:0;
+  animation:glow var(--g) ease-in-out var(--dl) infinite,drift var(--m) ease-in-out var(--dl) infinite alternate}
+@keyframes glow{0%,100%{opacity:0}40%,60%{opacity:var(--o)}}
+@keyframes drift{from{transform:translate(0,0)}to{transform:translate(var(--dx),var(--dy))}}
+.sheet .grab{width:100%;height:40px;display:flex;justify-content:center;padding-top:11px;cursor:grab}
+.sheet .grab i{width:36px;height:5px;border-radius:3px;background:#D5DBD6}
+.sheet .hl{margin-top:56px;text-align:center;font-size:25px;font-weight:700;line-height:36px;letter-spacing:-.5px}
+.sheet .hl b{display:block;color:var(--accent)}
+.sheet .hl span{display:block;color:var(--ink)}
+.hero{position:relative;margin-top:22px;width:276px;height:285px;flex:none;border-radius:34px;overflow:hidden;border:0;padding:0;text-align:left;cursor:pointer;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 22px 40px -16px rgba(0,142,36,.45)}
+.hero .deco{position:absolute;inset:0;width:100%;height:100%}
+.hero h2{position:absolute;left:32px;top:34px;margin:0;color:#fff;font-size:29px;font-weight:700;letter-spacing:-.6px;line-height:36px}
+.hero p{position:absolute;left:32px;top:88px;margin:0;color:rgba(255,255,255,.82);font-size:15px;font-weight:500;line-height:25px}
+.hero .find{position:absolute;left:14px;right:14px;top:214px;height:57px;border-radius:24px;background:#fff;color:var(--accent-dk);font-size:16px;font-weight:700;display:grid;place-items:center;box-shadow:0 6px 14px -8px rgba(0,78,20,.35)}
+.sheet-layer.open .find{animation:nudge 2.6s ease-in-out 1.4s infinite}
+@keyframes nudge{0%,26%,100%{transform:scale(1)}10%{transform:scale(1.045)}18%{transform:scale(.99)}}
+.cover{margin-top:30px;display:flex;align-items:center;gap:3px;background:none;border:0;color:var(--sub);font-size:15px;font-weight:500;cursor:pointer}
+.close{margin-top:auto;margin-bottom:22px;background:none;border:0;color:var(--mute);font-size:16px;font-weight:500;padding:10px 24px;cursor:pointer}
+
+/* ---------- 전체 메뉴: 한 페이지 3단계 ---------- */
+.title{margin:8px 0 0 27px;font-size:23px;font-weight:700;line-height:28px;color:var(--ink);letter-spacing:-.5px}
+.search{margin:12px 26px 0;height:50px;width:calc(100% - 52px);display:flex;align-items:center;gap:10px;padding:0 16px;border:0;border-radius:14px;background:var(--card);color:var(--chev);font-size:16px;font-weight:500;cursor:pointer;text-align:left}
+.h3{margin:24px 0 0 30px;font-size:17px;font-weight:700;line-height:20px;color:var(--ink)}
+.hscroll{display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;cursor:grab;overscroll-behavior-x:contain}
+.hscroll::-webkit-scrollbar{display:none}
+.hscroll.dragging{cursor:grabbing}
+.hscroll.dragging button{pointer-events:none}
+.freq{margin-top:12px;padding:0 30px}
+.freq::after{content:"";flex:0 0 22px}
+.fchip{flex:none;height:43px;display:flex;align-items:center;gap:6px;padding:0 16px;border:1px solid var(--chip-line);border-radius:22px;background:var(--card);font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.fchip i{font-style:normal;color:var(--accent);font-weight:700}
+.tiles{margin:13px 26px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{height:148px;border:0;border-radius:20px;background:var(--card);padding:18px;text-align:left;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;transition:transform .15s}
+.tile:active{transform:scale(.97)}
+.tile .ic{width:48px;height:48px}
+.tile b{margin-top:20px;font-size:19px;font-weight:700;color:var(--ink-2);line-height:22px}
+.tile .s{margin-top:9px;font-size:13px;font-weight:500;color:var(--sub)}
+.grow{margin:13px 26px 0;width:calc(100% - 52px);display:flex;align-items:center;gap:14px;height:89px;padding:0 20px 0 18px;border:0;border-radius:20px;background:var(--card);cursor:pointer;text-align:left}
+.grow .t{flex:1}
+.grow b{display:block;font-size:16px;font-weight:700;color:var(--ink-2)}
+.grow small{display:block;margin-top:6px;font-size:13px;font-weight:500;color:var(--sub)}
+.path{position:relative;margin:16px 26px 0;height:56px;transition:height .42s cubic-bezier(.32,.72,0,1),margin .42s cubic-bezier(.32,.72,0,1),opacity .3s}
+.path.s1{height:0;margin-top:0;opacity:0;pointer-events:none}
+.path.s3{height:112px}
+.pbg{position:absolute;inset:0;background:var(--accent-lt);border-radius:16px;transform-origin:0 0}
+.pl{position:absolute;left:16px;right:20px;height:56px;display:flex;align-items:center;transition:opacity .3s}
+.pl.l1{top:0}.pl.l2{top:56px}
+.pl .ic{width:32px;height:32px;flex:none;transform-origin:0 50%}
+.pl .ic svg{display:block}
+.pl b{margin-left:10px;font-size:17px;font-weight:700;color:var(--accent-dk);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pl.l2 b{margin-left:12px;font-size:16px}
+.pl small{flex:none;margin-left:14px;font-size:12px;font-weight:500;color:var(--sub-g)}
+.pl .corner{flex:none;margin-left:16px;width:14px;height:18px;margin-top:-10px}
+.chg{margin-left:auto;padding:8px 0 8px 12px;flex:none;border:0;background:none;color:var(--accent)!important;font-size:14px;font-weight:600;cursor:pointer}
+.pdv{position:absolute;left:16px;right:16px;top:56px;height:1px;background:var(--path-line);transition:opacity .3s}
+.path:not(.s3) .l2,.path:not(.s3) .pdv{opacity:0;pointer-events:none}
+.flowtitle{transition:opacity .3s}
+.guide{margin:22px 0 0 30px;font-size:15px;font-weight:500;line-height:18px;color:var(--sub-g)}
+.cardbox{margin:18px 26px 0;background:var(--card);border-radius:18px;padding:8px 0;transition:background .2s}
+.cardbox.c3{margin-top:14px}
+.cardbox.clear{background:transparent}
+.r2{width:100%;height:68px;display:block;padding:0 20px;border:0;background:none;cursor:pointer;text-align:left}
+.r2 .t{height:100%;display:flex;align-items:center;gap:8px}
+.r2 .t div{flex:1;min-width:0}
+.r2 + .r2 .t{border-top:1px solid var(--line)}
+.r2 b{display:block;font-size:16px;font-weight:700;color:var(--ink)}
+.r2 small{display:block;margin-top:7px;font-size:12px;font-weight:500;color:var(--mute)}
+.r3{width:100%;height:56px;display:block;padding:0 20px;border:0;background:none;cursor:pointer;text-align:left}
+.r3 .t{height:100%;display:flex;align-items:center}
+.r3 + .r3 .t{border-top:1px solid var(--line)}
+.r3 i{width:24px;font-style:normal;font-size:15px;font-weight:700;color:var(--accent)}
+.r3 span.n{font-size:16px;font-weight:500;color:var(--ink)}
+.r3 .chev{margin-left:auto}
+.r2:active,.r3:active{background:var(--line)}
+
+/* ---------- 금융 길잡이 ---------- */
+.ghead{padding:30px 24px 0}
+.ghead h1{margin:0;font-size:23px;font-weight:700;color:var(--ink);letter-spacing:-.5px}
+.ghead p{margin:12px 0 0;font-size:15px;font-weight:500;line-height:22px;color:var(--sub-g)}
+.gcard{margin:0 14px;background:var(--card);border-radius:20px;padding:20px}
+.wrapchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.gchip{height:38px;display:flex;align-items:center;gap:6px;padding:0 14px;border:0;border-radius:12px;background:var(--bg);font-size:14px;font-weight:600;cursor:pointer}
+.pchip{height:36px;padding:0 15px;border:1px solid var(--chip-line);border-radius:18px;background:var(--card);font-size:14px;font-weight:600;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.pchip[aria-pressed="true"]{background:var(--accent-dk);border-color:var(--accent-dk);color:#fff}
+.echip{height:38px;padding:0 16px;border:1px solid var(--chip-line);border-radius:19px;background:var(--card);font-size:14px;font-weight:600;cursor:pointer}
+.gsec{margin:34px 24px 0;font-size:17px;font-weight:700;color:var(--ink)}
+.builder{position:relative;margin-top:26px}
+.builder h3{margin:0;font-size:17px;font-weight:700}
+.builder .sign{position:absolute;right:16px;top:-37px;width:103px;height:103px;pointer-events:none}
+.sentence{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 6px;margin-top:18px;font-size:17px;font-weight:600}
+.slot{border:0;background:none;padding:0 6px 6px;border-bottom:2px dashed var(--accent);font-size:17px;font-weight:600;color:#B0B8C1;cursor:pointer;min-width:56px}
+.slot.on{border-bottom-style:solid;color:var(--accent);font-weight:700}
+.bhelp{margin-top:16px;font-size:13px;font-weight:500;color:var(--sub-g)}
+.go{margin-top:18px;width:100%;height:52px;border:0;border-radius:16px;background:var(--accent);color:#fff!important;font-size:16px;font-weight:700;cursor:pointer}
+.hard{margin-top:16px;padding:4px 20px}
+.hrow{display:flex;align-items:center;gap:12px;padding:20px 0}
+.hrow + .hrow{border-top:1px solid var(--line)}
+.hrow .t{flex:1;min-width:0}
+.hrow b{display:block;font-size:15px;font-weight:700}
+.bar{display:flex;align-items:center;gap:8px;margin-top:12px}
+.bar i{flex:1;height:6px;border-radius:3px;background:var(--track);position:relative;overflow:hidden}
+.bar i::after{content:"";position:absolute;inset:0 auto 0 0;width:0;background:var(--accent);border-radius:3px;transition:width 1.1s cubic-bezier(.22,.8,.2,1);transition-delay:var(--bd,0ms)}
+.bar.on i::after{width:var(--w)}
+.bar span{font-size:12px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;width:30px}
+.gobtn{flex:none;height:32px;padding:0 10px 0 12px;border:0;border-radius:10px;background:var(--accent-lt);color:var(--accent)!important;font-size:13px;font-weight:700;display:flex;align-items:center;gap:3px;cursor:pointer}
+.events{padding:16px 14px 0}
+
+/* 상황 고르기 · 안내 상세 */
+.phead{padding:0 24px}
+.phead .crumb{margin-top:20px;font-size:13px;font-weight:600;color:var(--accent)}
+.phead .crumb.g{color:var(--sub-g)}
+.phead h1{margin:6px 0 0;display:flex;align-items:center;gap:10px;font-size:23px;font-weight:700;color:var(--ink);letter-spacing:-.5px}
+.phead p{margin:10px 0 0;font-size:15px;font-weight:500;color:var(--sub-g)}
+.slist{display:flex;flex-direction:column;gap:10px;padding:20px 14px 0}
+.scard{width:100%;display:flex;align-items:center;gap:10px;border:0;border-radius:20px;background:var(--card);padding:20px;text-align:left;cursor:pointer;transition:transform .15s}
+.scard:active{transform:scale(.98)}
+.scard .t{flex:1;min-width:0}
+.scard b{display:block;font-size:16px;font-weight:700;line-height:22px}
+.scard b em{font-style:normal;color:var(--red-2)}
+.scard q{margin-top:5px;font-size:13px;font-weight:500;color:var(--sub);quotes:"“" "”";line-height:19px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.badge{display:inline-block;margin-top:10px;height:24px;line-height:24px;padding:0 8px;border-radius:7px;font-size:12px;font-weight:700}
+.urgtag{font-size:12px;font-weight:700;color:var(--red-2);background:#FDEDEE;border-radius:7px;padding:4px 8px;letter-spacing:0}
+.key{margin:18px 14px 0;background:var(--card);border-radius:20px;border:1.5px solid;padding:18px 20px 20px}
+.key .top{display:flex;align-items:center;gap:12px}
+.key .ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none}
+.key .badge{margin-top:0}
+.key h2{margin:4px 0 0;font-size:18px;font-weight:700}
+.key p{margin:14px 0 0;font-size:14px;font-weight:500;line-height:22px;color:var(--sub)}
+.key small{display:block;margin-top:10px;font-size:12px;font-weight:500;color:var(--mute)}
+.acts{margin:14px 14px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts .primary{grid-column:1/-1;height:54px;border:0;border-radius:16px;background:var(--accent);color:#fff!important;font-size:16px;font-weight:700;cursor:pointer}
+.acts .ghost{height:48px;border:1px solid var(--chip-line);border-radius:14px;background:var(--card);font-size:14px;font-weight:600;cursor:pointer}
+.acts .ghost:only-of-type{grid-column:1/-1}
+.dsec{margin:34px 24px 0;font-size:17px;font-weight:700}
+.accs{display:flex;flex-direction:column;gap:10px;padding:16px 14px 0}
+.acc{background:var(--card);border-radius:18px;overflow:hidden}
+.acc>button{width:100%;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border:0;background:none;font-size:16px;font-weight:600;cursor:pointer}
+.acc>button svg{transition:transform .3s}
+.acc.open>button svg{transform:rotate(180deg)}
+.acc .body{height:0;overflow:hidden;transition:height .35s cubic-bezier(.32,.72,0,1)}
+.acc .inner{margin:0 20px;border-top:1px solid var(--line);padding:12px 0 16px}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{position:relative;display:flex;gap:12px;align-items:flex-start;padding:8px 0;font-size:15px;font-weight:500;line-height:22px}
+.steps li i{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent-lt);color:var(--accent);font-style:normal;font-size:12px;font-weight:700;display:grid;place-items:center;position:relative;z-index:1}
+.steps li:first-child i{background:var(--accent);color:#fff}
+.steps li:first-child{font-weight:600}
+.steps li:not(:last-child)::before{content:"";position:absolute;left:11.25px;top:32px;bottom:-8px;width:1.5px;background:var(--path-line)}
+.qlist{list-style:none;margin:0;padding:0}
+.qlist li{padding:9px 0;font-size:14px;font-weight:500;line-height:21px}
+.qlist li + li{border-top:1px solid var(--line)}
+.qlist.ex li{color:var(--sub)}
+.docs h4{margin:6px 0 4px;font-size:13px;font-weight:700;color:var(--sub-g)}
+.evid{margin:16px 24px 0;font-size:12px;font-weight:500;color:var(--mute)}
+
+/* 상담 */
+.chead{padding:26px 24px 0}
+.chead h1{margin:0;font-size:23px;font-weight:700;letter-spacing:-.5px}
+.chead p{margin:12px 0 0;font-size:15px;font-weight:500;line-height:20px;color:var(--sub-g)}
+.curgent{margin-top:20px}
+.curgent .hd{display:flex;align-items:center;gap:8px}
+.curgent .hd b{font-size:17px;color:var(--red-2)}
+.curgent .hd span{margin-left:auto;font-size:13px;font-weight:500;color:var(--mute)}
+.contact{margin:16px 14px 0;background:var(--card);border-radius:20px;padding:0 20px}
+.crow{width:100%;height:64px;display:flex;align-items:center;gap:14px;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+.crow + .crow .tx{border-top:1px solid var(--line)}
+.crow .tx{flex:1;align-self:stretch;display:flex;align-items:center;gap:8px}
+.crow .tx div{flex:1}
+.crow b{display:block;font-size:16px;font-weight:700;color:var(--ink-2)}
+.crow small{display:block;margin-top:5px;font-size:13px;font-weight:500;color:var(--sub)}
+
+.toast{position:absolute;left:50%;bottom:104px;transform:translate(-50%,12px);background:var(--toast);color:#fff;font-size:13px;font-weight:500;padding:11px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:70;white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.hint{position:fixed;bottom:12px;left:0;right:0;display:flex;justify-content:center;align-items:center;gap:10px;font-size:12px;color:var(--stage-fg)}
+.hint button{border:0;border-radius:8px;background:var(--stage-btn);color:var(--stage-fg);font-size:12px;font-weight:600;padding:5px 10px;cursor:pointer}
+
+/* ===== PDF 기준 정밀 보정 ===== */
+/* 툴팁 */
+.tip{bottom:102px}
+.tip .card{height:106px;padding:0;border-radius:28px;background:rgba(255,255,255,.69);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);box-shadow:0 6px 24px rgba(0,30,10,.10),0 1px 3px rgba(0,0,0,.04);display:block}
+.tip .card::after{bottom:-8px;left:calc(62.5% - 10.25px);width:14px;height:8px;background:rgba(255,255,255,.69);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.tip.show .card{animation:emerge .75s cubic-bezier(.3,1.35,.55,1) backwards,bob 2.6s ease-in-out .9s infinite}
+.tip .ico{position:absolute;left:10px;top:13px;width:70px;height:70px}
+.tip .tx{position:absolute;left:82px;top:16px;right:44px}
+.tip b{line-height:23px}
+.tip small{margin-top:4px;line-height:16px}
+.tip .x{position:absolute;top:12px;right:12px;width:24px;height:24px;border-radius:50%;border:0;padding:0;background:#3A4A3F;display:grid;place-items:center;cursor:pointer}
+/* 바텀시트 */
+.sheet{left:16px;right:16px;bottom:46.6px;height:605px;display:block}
+.sheet .grab{position:absolute;left:0;right:0;top:0}
+.sheet .hl{position:absolute;left:0;width:363px;top:81px;margin:0;font-size:25px;line-height:25px}
+.sheet .hl span{margin-top:8px}
+.hero{position:absolute;left:51.3px;top:166.5px;width:267.4px;height:265px;margin:0;border-radius:32px}
+.hero h2{left:30.7px;top:30.5px;line-height:29px}
+.hero p{left:30.7px;top:79.5px;line-height:23.2px}
+.hero .find{left:13.6px;right:auto;width:240.2px;top:199px;height:53px;border-radius:22px}
+.cover{position:absolute;left:0;width:363px;top:460px;margin:0;justify-content:center;line-height:15px;padding:0}
+.close{position:absolute;left:0;width:364px;top:550px;margin:0;line-height:16px;padding:6px 0}
+/* 전체 메뉴 1단계 */
+.search{margin:14px 0 0 23px;width:calc(100% - 52px)}
+.h3{line-height:17px;margin-top:22px}
+.h3.a,.h3.b{margin-left:28px}.h3.c{margin-left:33px}
+.freq{margin-top:15px;padding:0 28px}
+.tiles{margin:16px 28px 0 24px}
+.tile b{margin-top:20px;line-height:19px}
+.tile .s{margin-top:12px;line-height:13px}
+.grow{margin:18px 0 0 24px;width:calc(100% - 52px);height:89px;padding:0 20px 0 14px;gap:10px}
+.grow b{line-height:16px}.grow small{margin-top:8px;line-height:13px}
+/* 전체 메뉴 2·3단계 */
+#flowTitle{margin-top:6px;line-height:23px}
+.path{margin-top:23px}
+.guide{margin-top:22px;line-height:15px}
+.cardbox{margin-top:21px}.cardbox.c3{margin-top:17px}
+.r2 .t{align-items:flex-start;padding-top:13px}.r2 .t .chev{align-self:center;margin-top:-13px}
+.r2 b{line-height:16px}.r2 small{margin-top:9px;line-height:12px}
+.r3 .t{align-items:flex-start;padding-top:17px}.r3 .t .chev{align-self:center;margin-top:-17px}
+.r3 i,.r3 span.n{line-height:16px}
+/* 금융 길잡이 */
+.ghead{padding:43px 24px 0}
+.ghead h1{line-height:23px}
+.ghead p{margin-top:12.5px;line-height:18px}
+.builder{margin-top:25.5px;padding:17px 20px 22px}
+.builder h3{line-height:17px}
+.sentence{margin-top:21px;gap:0 6px;align-items:flex-start;line-height:17px}
+.sentence span{line-height:17px}
+.slot{padding:0 6px 7px;line-height:17px;min-width:56px}
+.builder .wrapchips{margin-top:11px}
+.bhelp{margin-top:15px;line-height:13px}
+.gsec{line-height:17px}
+#hardTitle{margin-top:19px}
+.hard{margin-top:16px;padding:0 20px 13px}
+.hrow{position:relative;display:block;height:92px;padding:0}
+.hrow + .hrow{border-top:0}
+.hrow + .hrow::before{content:"";position:absolute;left:0;right:0;top:6px;height:1.5px;background:var(--line)}
+.hrow b{position:absolute;left:0;top:25.5px;line-height:15px}
+.hrow .bar{position:absolute;left:0;top:52px;margin:0;gap:6px;height:17px}
+.bar i{flex:none;width:189px;height:9px;border-radius:4.5px}
+.bar span{width:auto;line-height:12px}
+.hrow .gobtn{position:absolute;right:0;top:45px;width:74px;height:32px;padding:0;justify-content:center}
+#eventsTitle{margin-top:31px}
+/* 상황 고르기 · 안내 상세 */
+.phead .crumb{margin-top:13px;line-height:13px}
+.phead h1{margin-top:6px;line-height:23px;gap:15px}
+.phead p{margin-top:13px;line-height:15px}
+.slist{padding-top:21px}
+.scard{min-height:112px;padding:17px 20px 18px}
+.scard b{line-height:16px}
+.scard q{margin-top:9px;line-height:17px}
+.scard .badge{margin-top:11px}
+.urgtag{height:24px;line-height:24px;padding:0 9px}
+.key{margin-top:25px;padding:18px 20px 22px}
+.key .top{align-items:flex-start;gap:10px}
+.key .ic{margin-top:2px}
+.key h2{margin-top:2px;line-height:18px}
+.key p{margin-top:16px;line-height:22px}
+.key small{margin-top:12px;line-height:12px}
+.dsec{margin-top:25px;line-height:17px}
+.acc>button{align-items:flex-start;padding-top:19px;line-height:16px}
+.acc>button svg{margin-top:0}
+.acc .inner{padding:12px 0 20px}
+.steps li{height:44px;padding:0;align-items:flex-start}
+.steps li:last-child{height:24px}
+.steps li span{padding-top:1px;line-height:15px}
+.steps li:not(:last-child)::before{left:11.2px;width:1.6px;top:24px;bottom:0}
+.evid{margin-top:12px;line-height:12px}
+/* 상담 */
+.chead{padding:26px 24px 0}
+.chead h1{line-height:23px}
+.chead p{margin-top:9.5px;line-height:18px}
+.curgent{margin-top:23.5px;padding:18px 20px 18px}
+.curgent .wrapchips{margin-top:12px}
+#contactTitle{margin-top:17px}
+.contact{margin-top:16px}
+.crow b{line-height:16px}.crow small{margin-top:8px;line-height:13px}
+.crow .tx div{padding-bottom:5px}
+.sentence{gap:0;row-gap:8px;padding-right:4px}
+.sentence .slot{min-width:56px;padding:0 0 7px}
+.sentence .slot[data-slot="verb"]{min-width:78px}
+.sentence span:nth-of-type(1){margin:0 12.7px 0 6px}
+.sentence span:nth-of-type(2){margin-left:8px}
+
+@media (max-width:520px){
+  .phone-wrap{transform:none!important;width:100%;height:100%}
+  .phone{width:100%;height:100%;padding:0;border-radius:0;background:none;box-shadow:none}
+  .phone::before,.phone::after,.island,.status,.hint{display:none}
+  .screen{border-radius:0;box-shadow:none}
+  .view{padding-top:6px}
+  .nav{bottom:max(14px,env(safe-area-inset-bottom,0px))}
+  .tip{bottom:calc(max(14px,env(safe-area-inset-bottom,0px)) + 77px)}
+  .sheet{bottom:max(14px,env(safe-area-inset-bottom,0px))}
+}
+@media (prefers-reduced-motion:reduce){
+  .play .rise,.find,.fly,.tip.show .card{animation:none!important}.fly{opacity:.35}
+  .view,.sheet,.dim,.nav .pill,.acc .body,.path,.bar i::after{transition:none}
+}
+
+/* 말풍선 하나로 그리는 툴팁: 유리면 + 말풍선 외곽 그림자 */
+.tip .card{background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0}
+.tip .card::after{display:none}
+.tip .glass{position:absolute;left:0;top:0;width:374px;height:117px;background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);-webkit-mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%27374%27%20height%3D%27117%27%3E%3Cpath%20d%3D%27M28%200H346A28%2028%200%200%201%20374%2028V78A28%2028%200%200%201%20346%20106H240.5L231.5%20115.5Q230.5%20116.5%20229.5%20115.5L220.5%20106H28A28%2028%200%200%201%200%2078V28A28%2028%200%200%201%2028%200Z%27/%3E%3C/svg%3E") 0 0/374px 117px no-repeat;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%27374%27%20height%3D%27117%27%3E%3Cpath%20d%3D%27M28%200H346A28%2028%200%200%201%20374%2028V78A28%2028%200%200%201%20346%20106H240.5L231.5%20115.5Q230.5%20116.5%20229.5%20115.5L220.5%20106H28A28%2028%200%200%201%200%2078V28A28%2028%200%200%201%2028%200Z%27/%3E%3C/svg%3E") 0 0/374px 117px no-repeat}
+.tip .shade{position:absolute;left:-30px;top:-30px;width:434px;height:177px;pointer-events:none;overflow:visible}
+.tip .ico,.tip .tx,.tip .x{z-index:1}
+
+/* 최종_3 금융 길잡이 수정 */
+.ghead p{opacity:.45}
+.builder.gcard{background:linear-gradient(135deg,#FFFFFF 0%,#FFFFFF 35%,#EBFFEF 100%);box-shadow:0 4px 18px rgba(0,60,20,.07),0 1px 3px rgba(0,0,0,.03)}
+.gdiv{height:.5px;background:#CCCCCC;margin:26px 30px 0}
+#hardTitle{margin-top:27px}
+
+/* 메인 박스 인터랙션: 채울 빈칸 깜빡임 + 광택 스윕 */
+.builder .shine{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:0}
+.builder .shine::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:55%;transform:translateX(-120%) skewX(-18deg);background:linear-gradient(90deg,rgba(255,255,255,0) 0%,rgba(120,215,145,.16) 35%,rgba(255,255,255,.75) 50%,rgba(120,215,145,.16) 65%,rgba(255,255,255,0) 100%);opacity:0}
+.builder.sweep .shine::after{animation:sweep 1.3s cubic-bezier(.45,.05,.3,1) .45s}
+@keyframes sweep{0%{transform:translateX(-120%) skewX(-18deg);opacity:1}100%{transform:translateX(260%) skewX(-18deg);opacity:1}}
+#builder{position:relative;z-index:1}
+.slot.cur{position:relative}
+/* 빈칸 글자 네온 깜빡임 */
+.slot:not(.on){animation:neon 4s ease-in-out infinite}
+.slot[data-slot="verb"]:not(.on){animation-delay:1s}
+@keyframes neon{0%,100%{color:#B0B8C1;text-shadow:none}50%{color:#5CB874;text-shadow:0 0 6px rgba(60,200,100,.28)}}
+/* 박스 그라데이션 흐름 */
+.builder .shine{background:linear-gradient(125deg,#FFFFFF 0%,#FFFFFF 22%,#EBFFEF 42%,#FFFFFF 60%,#F2FFF4 78%,#E3FBE8 100%);background-size:260% 260%;animation:gflow 9s ease-in-out infinite alternate}
+@keyframes gflow{0%{background-position:0% 0%}100%{background-position:100% 100%}}
+@media (prefers-reduced-motion:reduce){.slot:not(.on),.builder .shine,.builder.sweep .shine::after{animation:none}}
+.freqwrap{position:relative;min-height:43px}
+#freqRow{height:43px;min-height:43px;flex-shrink:0;-webkit-overflow-scrolling:touch;align-items:stretch}
+#freqRow .fchip{flex:0 0 auto}
+</style>
+
+<div class="stage">
+ <div class="phone-wrap" id="wrap">
+  <div class="phone">
+   <div class="screen" id="screen">
+    <div class="island"></div>
+    <div class="status"><span>11:30</span><span class="r">
+     <svg width="18" height="12" viewBox="0 0 18 12" fill="#000" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+     <span class="net">5G</span><span class="batt">55</span></span></div>
+
+    <!-- 홈 -->
+    <section class="view" id="vHome" aria-label="홈">
+     <div class="scroll"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 54 402 900" width="402" height="900" fill="none" font-family="Inter, 'Noto Sans KR', sans-serif" style="display:block;width:100%;height:auto" aria-hidden="true">
+<defs>
+    <linearGradient id="ic_backSheet" x1="20" y1="18" x2="72" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4E6B55"/>
+      <stop offset="1" stop-color="#2F4636"/>
+    </linearGradient>
+    <linearGradient id="ic_frontSheet" x1="34" y1="22" x2="88" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9EFEA"/>
+    </linearGradient>
+    <linearGradient id="ic_fold" x1="72" y1="22" x2="88" y2="38" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F4F7F4"/>
+      <stop offset="1" stop-color="#C9D4CB"/>
+    </linearGradient>
+    <linearGradient id="ic_badge" x1="70" y1="70" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#26E055"/>
+      <stop offset="1" stop-color="#008E24"/>
+    </linearGradient>
+    <filter id="ic_soft" x="0" y="0" width="120" height="120" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#004E14" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+<rect x="34" y="86" width="29" height="29" rx="9.5" fill="#008E24"/><path transform="translate(34 86) scale(1.2)" d="M12 19c-4.5-.7-6.8-4.5-6-10.5 5.3 0 9 3 9 7.5m-3 3c0-4.5 3-7.5 7.5-8.3 0 4.5-3 7.5-7.5 8.3z" fill="#FFFFFF"/>
+<text x="71" y="106.0" font-size="20" font-weight="700" fill="#233027">초록은행</text>
+<path d="M155 95l8 8.5-8 8.5" stroke="#233027" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+<g stroke="#233027" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M342 104v-8a9 9 0 0 1 18 0v8l2 2h-22z"/><path d="M348 109a3 3 0 0 0 6 0"/></g>
+<circle cx="362.5" cy="85" r="3.5" fill="#E6606B"/>
+<rect x="14" y="152" width="374" height="74" rx="20" fill="#FFFFFF"/>
+<g transform="translate(17 130) scale(0.68)">
+
+  <!-- 뒤 문서 -->
+  <rect id="BackSheet" x="22" y="20" width="46" height="62" rx="5" transform="rotate(-12 45 51)" fill="url(#ic_backSheet)"/>
+
+  <!-- 앞 문서 -->
+  <g id="FrontSheet" transform="rotate(-8 61 64)" filter="url(#ic_soft)">
+    <path d="M38 30a5 5 0 0 1 5-5h29l16 16v51a5 5 0 0 1-5 5H43a5 5 0 0 1-5-5z" fill="url(#ic_frontSheet)"/>
+    <path d="M72 25v11a5 5 0 0 0 5 5h11z" fill="url(#ic_fold)"/>
+    <g fill="#C9D4CB">
+      <rect x="45" y="36" width="20" height="3.2" rx="1.6"/>
+      <rect x="45" y="43" width="22" height="3.2" rx="1.6"/>
+      <rect x="45" y="50" width="14" height="3.2" rx="1.6"/>
+    </g>
+  </g>
+
+  <!-- 반짝이 배지 -->
+  <g id="SparkleBadge" filter="url(#ic_soft)">
+    <circle cx="84" cy="84" r="15" fill="url(#ic_badge)"/>
+    <path d="M84 74.5c.9 5.2 3.4 7.7 8.6 8.6v1.8c-5.2.9-7.7 3.4-8.6 8.6h-1.8c-.9-5.2-3.4-7.7-8.6-8.6v-1.8c5.2-.9 7.7-3.4 8.6-8.6z" fill="#FFFFFF" transform="translate(.9 0)"/>
+  </g>
+</g>
+<text x="105" y="180.8" font-size="16" font-weight="700" fill="#233027">M2님의 이번 달 고정지출</text>
+<text x="105" y="203.4" font-size="13" font-weight="500" fill="#6B7684">자동이체·구독을 한눈에 확인해요</text>
+<rect x="316" y="173" width="52" height="32" rx="10" fill="#E6F4EA"/><text x="342.0" y="191.2" font-size="14" font-weight="600" fill="#008E24" text-anchor="middle">보기</text>
+<circle cx="382" cy="154" r="11" fill="#E5EBE6"/><path d="M378 150l8 8M386 150l-8 8" stroke="#6B7684" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="14" y="237" width="374" height="241" rx="20" fill="#FFFFFF"/>
+<g transform="translate(34 263)"><rect width="32" height="32" rx="10" fill="#008E24"/><path transform="translate(4.5 4.5) scale(1)" d="M12 19c-4.5-.7-6.8-4.5-6-10.5 5.3 0 9 3 9 7.5m-3 3c0-4.5 3-7.5 7.5-8.3 0 4.5-3 7.5-7.5 8.3z" fill="#FFFFFF"/></g><text x="78" y="273.4" font-size="18" font-weight="700" fill="#233027">1,000,000원</text><text x="78" y="293.4" font-size="13" font-weight="500"><tspan fill="#6B7684">초록은행 통장</tspan><tspan fill="#008E24"> +이자 10원</tspan></text><rect x="316" y="263" width="52" height="32" rx="10" fill="#F2F4F6"/><text x="342.0" y="281.2" font-size="14" font-weight="600" fill="#233027" text-anchor="middle">송금</text>
+<g transform="translate(34 322)"><rect width="32" height="32" rx="10" fill="#E3F8FB"/><circle cx="16" cy="16" r="8.5" stroke="#00A3BF" stroke-width="1.8"/><path d="M7.5 16h17M16 7.5c-3.5 4.5-3.5 12.5 0 17M16 7.5c3.5 4.5 3.5 12.5 0 17" stroke="#00A3BF" stroke-width="1.5"/></g><text x="78" y="332.4" font-size="18" font-weight="700" fill="#233027">1,00,000원</text><text x="78" y="352.4" font-size="13" font-weight="500"><tspan fill="#6B7684">초록은행 외화통장</tspan><tspan fill="#4A7FD6"> -9.41%</tspan></text><rect x="316" y="322" width="52" height="32" rx="10" fill="#F2F4F6"/><text x="342.0" y="340.2" font-size="14" font-weight="600" fill="#233027" text-anchor="middle">송금</text>
+<g transform="translate(34 381)"><rect width="32" height="32" rx="10" fill="#E6F4EA"/><circle cx="16" cy="16" r="9" fill="#008E24"/><text x="16" y="20.5" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">P</text></g><text x="78" y="391.4" font-size="18" font-weight="700" fill="#233027">7번</text><text x="78" y="411.4" font-size="13" font-weight="500"><tspan fill="#6B7684">송금·결제 후 받는 포인트</tspan></text><rect x="316" y="381" width="52" height="32" rx="10" fill="#F2F4F6"/><text x="342.0" y="399.2" font-size="14" font-weight="600" fill="#233027" text-anchor="middle">받기</text>
+<rect x="14" y="437" width="374" height="1" fill="#EEF1EE"/>
+<g font-size="14" font-weight="500" fill="#233027"><text x="40" y="460.2">계좌</text><text x="104" y="460.2">대출</text><text x="168" y="460.2">카드</text><text x="368" y="460.2" text-anchor="end">모두보기</text></g>
+<rect x="84" y="450" width="1" height="13" fill="#E5EBE6"/><rect x="148" y="450" width="1" height="13" fill="#E5EBE6"/>
+<rect x="14" y="489" width="374" height="68" rx="20" fill="#FFFFFF"/>
+<text x="34" y="515.6" font-size="17" font-weight="700" fill="#233027">100,000원</text>
+<text x="34" y="537.4" font-size="13" font-weight="500" fill="#6B7684">11월에 쓴 돈</text>
+<rect x="288" y="507" width="80" height="32" rx="10" fill="#E6F4EA"/><text x="328.0" y="525.2" font-size="14" font-weight="600" fill="#008E24" text-anchor="middle">새 내역 2건</text>
+<rect x="14" y="569" width="374" height="107" rx="20" fill="#FFFFFF"/>
+<text x="34" y="604.6" font-size="17" font-weight="700" fill="#233027">내 신용점수</text>
+<rect x="316" y="586" width="52" height="32" rx="10" fill="#F2F4F6"/><text x="342.0" y="604.2" font-size="14" font-weight="600" fill="#233027" text-anchor="middle">보기</text>
+<rect x="14" y="634" width="374" height="1" fill="#EEF1EE"/>
+<g font-size="14" font-weight="500" fill="#233027" text-anchor="middle"><text x="76" y="658.2">계좌개설</text><text x="201" y="658.2">카드발급</text><text x="326" y="658.2">대출받기</text></g>
+<rect x="138" y="649" width="1" height="13" fill="#E5EBE6"/><rect x="263" y="649" width="1" height="13" fill="#E5EBE6"/>
+<rect x="14" y="688" width="374" height="200" rx="20" fill="#FFFFFF"/>
+<text x="34" y="718.6" font-size="17" font-weight="700" fill="#233027">최근 본 상품</text>
+<text x="34" y="740.4" font-size="13" font-weight="500" fill="#6B7684">생수 무라벨, 500ml, 40병</text>
+<rect x="309" y="702" width="36" height="36" rx="10" fill="#E6F4EA"/><rect x="319" y="709" width="7" height="22" rx="3" fill="#8FD3A0"/><rect x="328" y="709" width="7" height="22" rx="3" fill="#8FD3A0"/>
+<path d="M357.5 713.5l6 6.5-6 6.5" stroke="#B0B8C1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="34" y="773.6" font-size="17" font-weight="700" fill="#233027">방문한 서비스</text>
+</svg><div class="endpad"></div></div>
+    </section>
+
+    <!-- 전체 메뉴: 한 페이지 3단계 -->
+    <section class="view tabhide" id="vAll" aria-label="전체 메뉴">
+     <div class="scroll" id="flowScroll">
+      <button class="back rise" style="--d:0" id="flowBack" aria-label="뒤로"><svg width="14" height="24" viewBox="0 0 14 24" fill="none" stroke="#233027" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 12l10 10"/></svg></button>
+      <div class="title flowtitle" id="flowTitle" hidden>어떤 일로 오셨나요?</div>
+      <div class="path s1" id="path" aria-live="polite">
+       <div class="pbg" id="pbg"></div>
+       <div class="pl l1" id="pl1"><span class="ic" id="pIcon"></span><b id="pCat"></b><button class="chg" data-chg="1">변경</button></div>
+       <div class="pdv"></div>
+       <div class="pl l2" id="pl2"><svg class="corner" viewBox="0 0 14 18" fill="none" aria-hidden="true"><path d="M1 1v10a6 6 0 0 0 6 6h6" stroke="#008E24" stroke-width="1.8" stroke-linecap="round"/></svg><b id="pTopic"></b><small id="pTaxo"></small><button class="chg" data-chg="2">변경</button></div>
+      </div>
+      <div id="stageArea"></div>
+      <div class="endpad"></div>
+     </div>
+    </section>
+
+    <!-- 금융 길잡이 -->
+    <section class="view tabhide" id="vGuide" aria-label="금융 길잡이">
+     <div class="scroll" id="guideScroll">
+      <div class="ghead rise" style="--d:0"><h1>금융 길잡이</h1><p>지금까지의 고객님들의 상담 데이터를 분석해<br>원하는 결과로 바로 안내해드려요</p></div>
+      <div class="gcard builder rise" style="--d:1" id="builderWrap"><span class="shine"></span><span class="sign"><svg xmlns="http://www.w3.org/2000/svg" width="103" height="103" aria-hidden="true" viewBox="0 0 120 120" fill="none"><defs><linearGradient id="s1_pole" x1="55" y1="20" x2="65" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4E6B55"/><stop offset="1" stop-color="#2F4636"/></linearGradient><linearGradient id="s1_boardTop" x1="24" y1="28" x2="96" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9EFEA"/></linearGradient><linearGradient id="s1_boardBottom" x1="96" y1="58" x2="26" y2="82" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#26E055"/><stop offset="1" stop-color="#008E24"/></linearGradient><filter id="s1_soft" x="0" y="0" width="120" height="120" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#004E14" flood-opacity="0.25"/></filter></defs><ellipse id="GroundShadow" cx="60" cy="103" rx="20" ry="4" fill="#004E14" fill-opacity="0.15"/><rect id="Pole" x="55" y="20" width="10" height="83" rx="4" fill="url(#s1_pole)"/><circle cx="60" cy="20" r="6" fill="#4E6B55"/><g id="BoardTop" filter="url(#s1_soft)"><path d="M28 29h55.5a4 4 0 0 1 2.9 1.2l9.6 9.8-9.6 9.8a4 4 0 0 1-2.9 1.2H28a4 4 0 0 1-4-4V33a4 4 0 0 1 4-4z" fill="url(#s1_boardTop)"/><g fill="#C9D4CB"><rect x="33" y="35.5" width="30" height="3.2" rx="1.6"/><rect x="33" y="42" width="20" height="3.2" rx="1.6"/></g></g><g id="BoardBottom" filter="url(#s1_soft)"><path d="M92 59H36.5a4 4 0 0 0-2.9 1.2L24 70l9.6 9.8a4 4 0 0 0 2.9 1.2H92a4 4 0 0 0 4-4V63a4 4 0 0 0-4-4z" fill="url(#s1_boardBottom)"/><g fill="#FFFFFF" fill-opacity="0.85"><rect x="57" y="65.5" width="30" height="3.2" rx="1.6"/><rect x="67" y="72" width="20" height="3.2" rx="1.6"/></g></g><path id="Sparkle" d="M98 14c.8 4.4 2.8 6.4 7.2 7.2v1.6c-4.4.8-6.4 2.8-7.2 7.2h-1.6c-.8-4.4-2.8-6.4-7.2-7.2v-1.6c4.4-.8 6.4-2.8 7.2-7.2z" fill="#26E055"/><path d="M20 84c.5 2.6 1.6 3.7 4.2 4.2v1c-2.6.5-3.7 1.6-4.2 4.2h-1c-.5-2.6-1.6-3.7-4.2-4.2v-1c2.6-.5 3.7-1.6 4.2-4.2z" fill="#8FD3A0"/></svg></span><div id="builder"></div></div>
+      <div class="gdiv rise" style="--d:2"></div><div class="gsec rise" id="hardTitle" style="--d:2">많은 분들이 찾기 어렵다고 느낀 메뉴예요</div>
+      <div class="gcard hard rise" style="--d:3" id="hard"></div>
+      <div class="gsec rise" id="eventsTitle" style="--d:4">이런 일이 생겼나요?</div>
+      <div class="wrapchips events rise" style="--d:5" id="events"></div>
+      <div class="endpad"></div>
+     </div>
+    </section>
+
+    <!-- 상담 -->
+    <section class="view tabhide" id="vConsult" aria-label="상담">
+     <div class="scroll">
+      <div class="chead rise" style="--d:0"><h1>상담</h1><p>급한 일은 먼저 막아드릴게요<br>이후에 상담사와 이어 드려요</p></div>
+      <div class="gcard curgent rise" style="--d:1">
+       <div class="hd"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#F04452"/><rect x="9" y="4.5" width="2" height="7.5" rx="1" fill="#fff"/><circle cx="10" cy="15" r="1.3" fill="#fff"/></svg><b>급해요</b><span>먼저 막아야 할 일</span></div>
+       <div class="wrapchips" id="cUrgent"></div>
+      </div>
+      <div class="gsec rise" id="contactTitle" style="--d:2">찾는 게 없나요?</div>
+      <div class="contact rise" style="--d:3" id="contact"></div>
+      <div class="endpad"></div>
+     </div>
+    </section>
+
+    <div class="navfade"></div>
+
+    <!-- 바텀시트를 닫으면 뜨는 툴팁 -->
+    <div class="tip" id="tip"><div class="card" id="tipCard" role="button" tabindex="0" aria-label="금융 길잡이 열기"><svg class="shade" viewBox="-30 -30 434 177" aria-hidden="true"><defs><filter id="tipSh" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/><feOffset in="b" dy="6" result="o"/><feFlood flood-color="#001E0A" flood-opacity=".13"/><feComposite in2="o" operator="in" result="s1"/><feGaussianBlur in="SourceAlpha" stdDeviation="1" result="b2"/><feOffset in="b2" dy="1" result="o2"/><feFlood flood-color="#000" flood-opacity=".05"/><feComposite in2="o2" operator="in" result="s2"/><feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/></feMerge><feComposite in2="SourceAlpha" operator="out"/></filter></defs><path d="M28 0H346A28 28 0 0 1 374 28V78A28 28 0 0 1 346 106H240.5L231.5 115.5Q230.5 116.5 229.5 115.5L220.5 106H28A28 28 0 0 1 0 78V28A28 28 0 0 1 28 0Z" fill="#fff" filter="url(#tipSh)"/></svg><span class="glass"></span><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="70" height="70" aria-hidden="true" viewBox="0 0 120 120" fill="none"><defs><linearGradient id="s2_pole" x1="55" y1="20" x2="65" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4E6B55"/><stop offset="1" stop-color="#2F4636"/></linearGradient><linearGradient id="s2_boardTop" x1="24" y1="28" x2="96" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9EFEA"/></linearGradient><linearGradient id="s2_boardBottom" x1="96" y1="58" x2="26" y2="82" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#26E055"/><stop offset="1" stop-color="#008E24"/></linearGradient><filter id="s2_soft" x="0" y="0" width="120" height="120" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#004E14" flood-opacity="0.25"/></filter></defs><ellipse id="GroundShadow" cx="60" cy="103" rx="20" ry="4" fill="#004E14" fill-opacity="0.15"/><rect id="Pole" x="55" y="20" width="10" height="83" rx="4" fill="url(#s2_pole)"/><circle cx="60" cy="20" r="6" fill="#4E6B55"/><g id="BoardTop" filter="url(#s2_soft)"><path d="M28 29h55.5a4 4 0 0 1 2.9 1.2l9.6 9.8-9.6 9.8a4 4 0 0 1-2.9 1.2H28a4 4 0 0 1-4-4V33a4 4 0 0 1 4-4z" fill="url(#s2_boardTop)"/><g fill="#C9D4CB"><rect x="33" y="35.5" width="30" height="3.2" rx="1.6"/><rect x="33" y="42" width="20" height="3.2" rx="1.6"/></g></g><g id="BoardBottom" filter="url(#s2_soft)"><path d="M92 59H36.5a4 4 0 0 0-2.9 1.2L24 70l9.6 9.8a4 4 0 0 0 2.9 1.2H92a4 4 0 0 0 4-4V63a4 4 0 0 0-4-4z" fill="url(#s2_boardBottom)"/><g fill="#FFFFFF" fill-opacity="0.85"><rect x="57" y="65.5" width="30" height="3.2" rx="1.6"/><rect x="67" y="72" width="20" height="3.2" rx="1.6"/></g></g><path id="Sparkle" d="M98 14c.8 4.4 2.8 6.4 7.2 7.2v1.6c-4.4.8-6.4 2.8-7.2 7.2h-1.6c-.8-4.4-2.8-6.4-7.2-7.2v-1.6c4.4-.8 6.4-2.8 7.2-7.2z" fill="#26E055"/><path d="M20 84c.5 2.6 1.6 3.7 4.2 4.2v1c-2.6.5-3.7 1.6-4.2 4.2h-1c-.5-2.6-1.6-3.7-4.2-4.2v-1c2.6-.5 3.7-1.6 4.2-4.2z" fill="#8FD3A0"/></svg></span><span class="tx"><b><em>금융 길잡이</em>에서 하려는 일을<br>바로 찾을 수 있어요</b><small>상담 데이터로 길을 안내해 드려요</small></span><button class="x" id="tipX" aria-label="안내 닫기"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#B9C7BC" stroke-width="1.6" stroke-linecap="round"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button></div></div>
+
+    <nav class="nav" id="nav" aria-label="하단 메뉴">
+     <span class="pill" id="navPill"></span>
+     <button data-nav="home"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path class="ic" d="M3 11a3 3 0 0 1 1.2-2.4l6-4.7a3 3 0 0 1 3.6 0l6 4.7A3 3 0 0 1 21 11v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><rect class="hb" x="9" y="14" width="6" height="2" rx="1" fill="none"/></svg>홈</button>
+     <button data-nav="all"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>전체 메뉴</button>
+     <button data-nav="guide"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle class="ic" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.9"/><path class="nd" d="M16.5 7.5l-2.6 6.9-6.4 2.1 2.6-6.9z" fill="currentColor"/></svg>금융 길잡이</button>
+     <button data-nav="consult"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path class="ic" d="M3 11a8 7.2 0 0 1 16-1 8 7.2 0 0 1 2 1 8 7.2 0 0 1-8 7.2 9 9 0 0 1-3-.5l-5 2.8 1.2-4.2A7 7 0 0 1 3 11z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><g class="dots" fill="none"><circle cx="8" cy="10.5" r="1.2"/><circle cx="12" cy="10.5" r="1.2"/><circle cx="16" cy="10.5" r="1.2"/></g></svg>상담</button>
+    </nav>
+
+    <!-- 바텀시트: 탑 페이지 -->
+    <div class="sheet-layer" id="sheetLayer">
+     <div class="dim" id="dim"></div>
+     <div class="sheet" id="sheet" role="dialog" aria-label="금융 길잡이 안내">
+      <div class="flies" id="flies" aria-hidden="true"></div>
+      <div class="grab" id="grab"><i></i></div>
+      <div class="hl"><b>어떤 금융 업무든</b><span>여기서 한 번에 해결해요</span></div>
+      <button class="hero" id="heroBtn" aria-label="금융 길잡이 바로가기">
+       <svg class="deco" viewBox="0 0 268 277" preserveAspectRatio="none" aria-hidden="true" fill="#fff" fill-opacity=".12">
+        <rect x="189" y="88" width="58" height="38" rx="7" transform="rotate(-14 218 107)"/><circle cx="165" cy="162" r="17"/>
+        <path d="M237 140l20 7v14c0 12-9 20-20 24-11-4-20-12-20-24v-14z"/><rect x="99" y="152" width="34" height="42" rx="6" transform="rotate(10 116 173)"/>
+        <rect x="239" y="30" width="26" height="26" rx="6" transform="rotate(18 252 43)"/><circle cx="59" cy="190" r="10"/></svg>
+       <h2>상황만 고르세요</h2>
+       <p>보험·통장·카드·대출까지<br>필요한 업무로 바로 연결해요</p>
+       <span class="find">금융 길잡이 바로가기</span>
+      </button>
+      <button class="cover" id="coverBtn">보장 범위·보상 금액 문의라면 바로가기<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#B0B8C1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 3 4 4-4 4"/></svg></button>
+      <button class="close" id="closeBtn">닫기</button>
+     </div>
+    </div>
+
+    <div class="toast" id="toast" role="status"></div>
+   </div>
+  </div>
+ </div>
+</div>
+<div class="hint"><span>탭과 버튼을 눌러 보세요</span><button id="restart">처음부터 다시 보기</button></div>
+
+<script id="gdata" type="application/json">{"subs":[{"id":1,"big":"보험","mid":"가입","verb":"보험 들기","name":"보험 추천·가입 상담","u":false,"n":442,"ex":[],"steps":["다이렉트 상품은 무료전화로 가입상담","홈페이지 가입 후 상품 선택·재정설계 상담 신청","가까운 지점 마스터플래너 상담"],"faq":["아기도 가입할 수 있나요?","태아부터 가입하는 이유가 있나요?","5년마다 보험료가 갱신되나요?","실손은 갱신형밖에 없나요?","가까운 지점이 어디인가요?"],"docs":[],"paths":["간편조회 → 보험계약조회"],"menus":["좌측 보험금신청","보험계약조회","초기"],"mr":0.081,"a":"app","gn":3},{"id":2,"big":"보험","mid":"가입","verb":"보험 들기","name":"암보험 가입","u":false,"n":219,"ex":[],"steps":[],"faq":["로봇수술 비용은 많이 비싼가요?","로봇수술과 기존 수술의 차이점은 뭔가요?","수술비 가입금액을 많이 넣어야 하나요?","어떤 보험을 넣어야 하나요?","암보험에 가입하면 로봇수술비가 다 나오나요?"],"docs":[],"paths":[],"menus":["보험청구 라는"],"mr":0.009,"a":"app","gn":1},{"id":3,"big":"보험","mid":"가입","verb":"보험 들기","name":"유병자·고령자 보험 가입","u":false,"n":80,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":0},{"id":4,"big":"보험","mid":"가입","verb":"보험 들기","name":"태아·어린이보험 가입","u":false,"n":114,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.018,"a":"call","gn":0},{"id":5,"big":"보험","mid":"가입","verb":"보험 들기","name":"치아보험 가입","u":false,"n":110,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.009,"a":"call","gn":0},{"id":6,"big":"보험","mid":"가입","verb":"보험 들기","name":"치매·간병보험 가입","u":false,"n":97,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.01,"a":"call","gn":0},{"id":7,"big":"보험","mid":"가입","verb":"보험 들기","name":"펫보험 가입","u":false,"n":72,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":0},{"id":8,"big":"보험","mid":"가입","verb":"보험 들기","name":"자동차보험 가입·차량 변경","u":false,"n":817,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["자동차보험 계약관리 → 자동차특약사진등록/조회 → 사진등록조회 Tab","자동차보험 계약관리 → 자동차특약 사진등록조회 현대해상"],"menus":["마이페이지에 증명서","자동차특약 사진등록조회 현대해상","사진등록조회 Tab"],"mr":0.015,"a":"app","gn":0},{"id":9,"big":"보험","mid":"가입","verb":"보험 들기","name":"운전자·이륜차보험 가입","u":false,"n":33,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":0},{"id":10,"big":"보험","mid":"가입","verb":"보험 들기","name":"화재·재난배상책임보험 가입","u":false,"n":139,"ex":[],"steps":[],"faq":["벌금형이 확정되어야 보상되나요?"],"docs":[],"paths":[],"menus":["화재/재물보험"],"mr":0.029,"a":"app","gn":1},{"id":11,"big":"보험","mid":"가입","verb":"보험 들기","name":"상해보험 가입","u":false,"n":0,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":12,"big":"보험","mid":"가입","verb":"보험 들기","name":"해외 체류자·여행자보험 가입·해지","u":false,"n":96,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.073,"a":"call","gn":0},{"id":13,"big":"보험","mid":"가입","verb":"보험 들기","name":"보증보험 가입","u":false,"n":30,"ex":[],"steps":[],"faq":["보험 요율은 얼마인가요?","신규 회사도 가입할 수 있나요?","매출이 가입에 영향을 주나요?","가입 조건이 까다로운가요?","보장하는 상품 내용이 무엇인가요?"],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":1},{"id":14,"big":"보험","mid":"계약 관리","verb":"내 보험 확인·바꾸기","name":"보험료 납부 방법·자동이체 변경","u":false,"n":200,"ex":[],"steps":["가상계좌 문자 수신","본인인증","오늘 6시까지 가상계좌로 연체 보험료 입금","연체내역 확인","실효 보험 부활"],"faq":["가상계좌로 입금하면 연체 건은 끝나나요?","입금 후 확인 전화를 해야 하나요?","보험료가 연체된 이유가 무엇인가요?","통장에 입금해 두면 바로 완납 처리되나요?","연체이자도 내야 하나요?"],"docs":[],"paths":["납입/환급/해지 → 휴면보험금 신청","장기보험 계약관리 → 신용카드 등록/변경/삭제 메뉴"],"menus":["휴면보험금 신청","신용카드 등록/변경/삭제 메뉴","자동이체 해지"],"mr":0.13,"a":"app","gn":4},{"id":15,"big":"보험","mid":"계약 관리","verb":"내 보험 확인·바꾸기","name":"보험료 미납·실효·부활","u":false,"n":125,"ex":[],"steps":["만기환급금 신청","지점 방문 또는 콜센터 전화","만기환급금 수령계좌 등록 여부 확인"],"faq":["수령계좌 등록은 어디서 하나요?","만기환급금은 어떻게 신청해서 받나요?","중도인출 이자는 어떻게 되나요?","콜센터 전화번호가 어떻게 되나요?"],"docs":[],"paths":["보험계약대출개인 → 보험계약대출거래내역조회"],"menus":["보험금청구","보험계약대출거래내역조회","사이버민원센터"],"mr":0.088,"a":"visit","gn":1},{"id":16,"big":"보험","mid":"계약 관리","verb":"내 보험 확인·바꾸기","name":"보험 갱신·보험료 인상","u":false,"n":72,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":0},{"id":17,"big":"보험","mid":"계약 관리","verb":"내 보험 확인·바꾸기","name":"보험 계약 내용 변경(계약자·수익자·직업·주소)","u":false,"n":33,"ex":[],"steps":["직업·직무·주소·연락처 변경 시 보험사에 통지","이륜차 처분 사실 알림","변경 신청 접수","조정된 보험료 안내 받기"],"faq":["통지의무라고도 하나요?","반드시 알려야 하나요?","알릴의무의 이유가 무엇인가요?","법적 근거가 있나요?","통지하지 않으면 어떻게 되나요?"],"docs":[],"paths":["고객라운지 → 상담신청"],"menus":["상담신청"],"mr":0.061,"a":"app","gn":2},{"id":18,"big":"보험","mid":"계약 관리","verb":"내 보험 확인·바꾸기","name":"가입한 보험·보장 내용 확인","u":false,"n":60,"ex":[],"steps":["청구 서류 원본 준비","가입한 보험 약관 확인","우편 또는 직접 방문으로 청구","담당 설계사가 없으면 콜센터에서 가입","담당 설계사를 통해 가입"],"faq":["그 밖에 보상되는 비용은 없나요?","두 번째 조건은 무엇인가요?","재해수술특약도 보험금을 받을 수 있나요?","보험금 청구는 어떻게 하나요?","티눈·종기 제거 수술도 보장되나요?"],"docs":[["기타",["소견서"]]],"paths":["해당 브라우저의 메뉴 → 도구 → 추가기능관리","MY OO → 계약조회 → 보험계약조회"],"menus":["잔액증명서","해당 브라우저","추가기능관리"],"mr":0.35,"a":"app","gn":11},{"id":19,"big":"보험","mid":"계약 관리","verb":"내 보험 확인·바꾸기","name":"보험증권·약관·납입증명서 발급","u":false,"n":0,"ex":[],"steps":["자동차보험 가입증명서 선택","홈페이지 회원가입 후 로그인","발행방법에서 출력 선택","해당 차량 선택","나의 정보 > 증명서 발행 메뉴 선택"],"faq":["공인인증서가 필요한가요?","홈페이지에 회원가입해야 하나요?","증명서에 보장내용도 적혀 있나요?","운전경력증명서도 같이 발행되나요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"app","gn":2},{"id":20,"big":"보험","mid":"해지·환급","verb":"해지·돌려받기","name":"보험 해지 (해지환급금 포함)","u":false,"n":339,"ex":[],"steps":["홈페이지에서 해지 신청","홈페이지 접속","해지 방법 선택(홈페이지·콜센터·고객프라자)","홈페이지 로그인","해지 신청"],"faq":["상담사 연결은 아무 시간대나 되나요?","콜센터 전화번호는 무엇인가요?","콜센터로 바로 연결은 안 되나요?","수령 계좌를 변경할 수는 없나요?","해지금은 어디로 받을 수 있나요?"],"docs":[],"paths":[],"menus":["계약조회","다운로드"],"mr":0.094,"a":"app","gn":4},{"id":21,"big":"보험","mid":"해지·환급","verb":"해지·돌려받기","name":"청약 철회·계약 취소","u":false,"n":339,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":22,"big":"보험","mid":"해지·환급","verb":"해지·돌려받기","name":"만기·중도보험금 수령","u":false,"n":0,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":23,"big":"보험","mid":"해지·환급","verb":"해지·돌려받기","name":"휴면보험금 찾기","u":false,"n":42,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.095,"a":"call","gn":0},{"id":24,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"실손보험 청구 (병원비·통원·입원)","u":false,"n":692,"ex":[],"steps":["약관에서 본인부담금 확인","보험금청구서 작성","청구서와 서류 팩스 전송","보험금청구서 팩스 수령","상담사에게 팩스번호 전달"],"faq":["본인부담금은 얼마인지 확인할 수 있나요?","간병인 사용비용도 보상되나요?","실비보험은 왜 자기부담금을 설정하나요?","간병인 비용도 약관에서 확인할 수 있나요?","서류를 원본으로 제출해야 하나요?"],"docs":[["공통",["보험금청구서","진료비세부내역서","진료비영수증"]]],"paths":[],"menus":["어플설치","자료실","보험청구라는"],"mr":0.029,"a":"partner","gn":2},{"id":25,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"상해·골절 보험금 청구","u":false,"n":692,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":0},{"id":26,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"암 진단금 청구","u":false,"n":219,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":0},{"id":27,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"뇌·심장질환 진단금 청구","u":false,"n":152,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"partner","gn":0},{"id":28,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"치과 치료 보험금 청구","u":false,"n":152,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.024,"a":"partner","gn":0},{"id":29,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"사망보험금 청구(유족)","u":false,"n":0,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":0},{"id":30,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"보험금 지급 지연·부지급 이의","u":false,"n":58,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"partner","gn":0},{"id":103,"big":"보험","mid":"보험금 청구","verb":"보험금 받기","name":"수술비 청구 (질병 수술·치료비)","u":false,"n":80,"ex":[],"steps":[],"faq":["얼마를 받을 수 있나요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":1},{"id":31,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"자동차 사고 접수·출동","u":true,"n":817,"ex":[],"steps":["긴급출동 서비스 연결","고객(법인) 정보 확인","차량 상태 확인"],"faq":["긴급출동 서비스는 총 몇 회인가요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":1},{"id":32,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"교통사고 피해 보상·합의","u":false,"n":817,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":0},{"id":33,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"내 자동차·운전자보험 보장 확인","u":false,"n":817,"ex":[],"steps":["임직원 확인 서류 제출","차량 도난 시 경찰서에 도난신고","신고일로부터 30일 경과 후 보험금 지급","3년 이전 건은 최근 보상담당자에게 문의","보험 사고접수"],"faq":["법률지원특약으로 음주운전 사고 형사합의금도 처리되나요?","법률지원 방어비용특약으로 대인사고 변호사 비용을 받을 수 있나요?","아들이 운전한 무보험 차량에 사고를 당해도 보상되나요?","다른 사람에게 후송을 맡긴 경우에도 뺑소니인가요?","차주가 같은 차량끼리 접촉사고 나면 대물로 보상되나요?"],"docs":[["기타",["근로계약서","재직증명서"]]],"paths":[],"menus":[],"mr":null,"a":"partner","gn":7},{"id":34,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"화재 피해 보상","u":false,"n":139,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":0},{"id":35,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"남에게 피해를 줬을 때(일상배상·누수)","u":false,"n":51,"ex":[],"steps":["보상담당자 방문 확인","보상담당자 안내에 따라 필요서류 준비","아랫집 누수 피해 확인","콜센터로 보험 청구 접수","피해자 상황 확인"],"faq":["콜센터로 접수하나요?","접수 후 처리는 어떻게 되나요?","자기부담금이 왜 50만원인가요?","가입 여부를 확인해 주실 수 있나요?","제가 부담해야 하는 금액이 있나요?"],"docs":[["공통",["진료비영수증","TV 파손사진","수리비 영수증"]],["기타",["진료비영수증"]]],"paths":[],"menus":[],"mr":0.0,"a":"partner","gn":3},{"id":36,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"태풍·침수 피해 보상","u":false,"n":30,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"partner","gn":0},{"id":37,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"자전거 사고 보상","u":false,"n":61,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"partner","gn":0},{"id":38,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"여행 중 휴대품 파손·도난","u":false,"n":81,"ex":[],"steps":["모델명·수리견적서 제출","청구일로부터 5일 이내 입금 확인","연장 기간을 한 번에 정해 추가","보험 종료 전 연장 신청","청구 서류 준비"],"faq":["사진도 보내야 하나요?","전액 보상되나요?","60만원이 최대 한도인가요?","언제 입금되나요?","신규로 가입하는 게 낫지 않나요?"],"docs":[["공통",["견적서","경찰확인서","실손의료비 연대책임서비스 신청서","실손의료비 신속지급 서비스 신청서","여행자보험 보험금 신청서"]]],"paths":[],"menus":[],"mr":0.099,"a":"partner","gn":3},{"id":39,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"업무 중 부상(산재) 보상","u":false,"n":57,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"partner","gn":0},{"id":40,"big":"보험","mid":"사고 보상","verb":"사고·피해 보상받기","name":"골프·레저 보험 보상(홀인원 등)","u":false,"n":32,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"partner","gn":0},{"id":41,"big":"보험","mid":"보험계약대출","verb":"보험으로 돈 빌리기","name":"보험계약대출(약관대출)","u":false,"n":211,"ex":[],"steps":["이자는 자동이체일에 납입","대출금은 보험 만기까지 상환","가입 보험 중 약관대출 가능 상품 확인","해약환급금 범위 내 대출 가능액 확인"],"faq":["대출받으면 신용도가 달라지나요?","보험약관대출에는 DSR이 적용되지 않나요?","고객이 못 갚으면 어떻게 되나요?","약관대출을 신용정보원에 등록해야 한다는 건 무슨 뜻인가요?","대출 금리는 어떻게 결정되나요?"],"docs":[],"paths":["대출 → 대출신청 → 보험계약대출신청 메뉴","첫화면 메뉴 → 대출신청조회 → 대출내역"],"menus":["보험계약대출신청","대출내역조회","보험계약대출신청 메뉴"],"mr":0.081,"a":"app","gn":3},{"id":42,"big":"예금·통장","mid":"개설·가입","verb":"통장·적금 만들기","name":"입출금통장 개설 (모임·공동명의 포함)","u":false,"n":100,"ex":[],"steps":["복수 통장 상품은 영업점에 확인","입출금 화면에서 자주 쓰는 통장 등록","입출금 조회 후 통장별명관리 메뉴에서 별명 등록"],"faq":["통장 개설 제한은 왜 있나요?","자주 쓰는 통장을 등록할 수 있나요?","통장 이름 등록은 어디에서 하나요?","입출금 통장을 여러 개 만들 수 있는 상품이 있나요?","타행 계좌도 등록 가능한가요?"],"docs":[],"paths":["전체탭 → 입출금통장","공인인증센터 → 타기관공인인증서등록/해지"],"menus":["입출금통장","타기관공인인증서등록/해지"],"mr":0.08,"a":"app","gn":1},{"id":43,"big":"예금·통장","mid":"개설·가입","verb":"통장·적금 만들기","name":"예금·적금 가입 (금리·우대·비과세·예금자보호)","u":false,"n":185,"ex":[],"steps":["기본금리로 적금 가입","적금 금리 확인","우대금리 조건 확인"],"faq":["우대금리가 있나요?","가입금액과 적립한도는 얼마인가요?","이자 지급 방법은 무엇인가요?","가입기간은 어떻게 되나요?","상품 특징은 무엇인가요?"],"docs":[],"paths":[],"menus":["이벤트","적금 가입","적금 상품 가입"],"mr":0.232,"a":"app","gn":3},{"id":44,"big":"예금·통장","mid":"개설·가입","verb":"통장·적금 만들기","name":"주택청약통장 가입","u":false,"n":177,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["부가서비스 → 증명서발급서비스 → 연말정산/납입증명서"],"menus":["청약","연말정산/납입증명서"],"mr":0.034,"a":"app","gn":0},{"id":45,"big":"예금·통장","mid":"개설·가입","verb":"통장·적금 만들기","name":"미성년 자녀 명의 통장·카드·펀드 만들기","u":false,"n":276,"ex":[],"steps":["필요 서류 준비","은행 방문","체크카드 발급","입출금통장 보유 확인","영업점 방문"],"faq":["필요 서류를 문자로 받을 수 있나요?","부모님이 대신 발급받을 수 있나요?","부모님은 무엇을 가져가야 하나요?","생년월일만 있는 학생증이면 못 하나요?","필요한 서류가 모든 은행이 똑같나요?"],"docs":[["본인",["학생증(생년월일 표기)","주민등록초본(3개월 이내)","거래인감","학생증·청소년증 또는 여권"]],["미성년자(법정대리인)",["기본증명서(상세)","가족관계증명서","신분증","대리인 신분증","자녀 도장"]],["기타",["가족관계증명서","인감도장(일부 영업점)"]]],"paths":[],"menus":["상품 가입"],"mr":0.047,"a":"visit","gn":2},{"id":46,"big":"예금·통장","mid":"해지","verb":"통장 해지·정리","name":"통장·적금 해지","u":false,"n":107,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["예금 → 예금해지","계좌관리 → 대출 → 원리금상환/한도해지 → 담보예금해지/대출상환"],"menus":["서식","예금해지","계좌조회의 계좌상세"],"mr":0.252,"a":"app","gn":0},{"id":47,"big":"예금·통장","mid":"해지","verb":"통장 해지·정리","name":"돌아가신 가족의 계좌 정리(상속)","u":false,"n":41,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"visit","gn":0},{"id":48,"big":"예금·통장","mid":"해지","verb":"통장 해지·정리","name":"휴면·장기미사용 계좌 찾기·정리","u":false,"n":0,"ex":[],"steps":["휴면계좌 조회","잔액 있으면 출금","본인이 지점 방문"],"faq":["다른 조건이 적용되는 은행은 어디인가요?","거래중지 계좌의 조건은 무엇인가요?","다른 조건도 있나요?","모든 은행에 동일하게 적용되나요?","인터넷뱅킹으로 휴면계좌 조회가 되나요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":2},{"id":49,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"통장 잔액 조회 (자녀·가족 계좌 포함)","u":false,"n":215,"ex":[],"steps":["잔고 확인","거래내역조회 메뉴 선택","조회 기간 설정","은행 앱 로그인","필요 서류 준비"],"faq":["거래내역 최대 조회 기간은 얼마인가요?","은행 방문 시 필요한 서류는 무엇인가요?","휴대폰 앱으로도 아이 계좌 이체·조회가 가능한가요?","아이 통장도 인터넷뱅킹이 가능한가요?","기본증명서는 누구 기준인가요?"],"docs":[["미성년자(법정대리인)",["가족관계증명서","자녀 도장","신분증","자녀 입출금통장","대리인 신분증"]],["기타",["신분증","인감증명서","미내점 부모 인감도장"]]],"paths":["이체 → 이체결과조회","기업인터넷뱅킹조회 → 입출금내역조회"],"menus":["이체결과조회","입출금내역조회"],"mr":0.26,"a":"visit","gn":4},{"id":50,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"거래내역 조회 (개인·법인)","u":false,"n":229,"ex":[],"steps":["영업점에서 인터넷뱅킹 가입 후 이용","영업점 방문","만기 적금 거래내역 확인 의뢰","신분증 지참","조회할 계좌 선택"],"faq":["신분증만 가져가면 되나요?","올원뱅크 앱에서 거래내역 확인이 가능한가요?","온라인으로는 확인이 안 되나요?","거래내역을 확인하려면 어떻게 해야 하나요?","그 달에 추가 이체내역이 있나요?"],"docs":[["공통",["신분증"]]],"paths":["기업인터넷뱅킹조회 → 입출금내역조회","메인화면의 빠른조회 → 즉시조회서비스"],"menus":["입출금내역조회","즉시조회서비스","Microsoft VM 수동설치"],"mr":0.389,"a":"app","gn":6},{"id":51,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"거래내역서·금융거래확인서 발급","u":false,"n":207,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["에 계좌 상세보기 → 거래내역 조회 → 상세검색 메뉴","뱅킹관리 → 제증명발급 → 예금잔액증명서 발급 받으시면"],"menus":["상세검색 메뉴","상세검색","예금잔액증명서 발급 받으시면"],"mr":0.121,"a":"app","gn":0},{"id":52,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"잔액증명서 발급 (개인·법인·영문)","u":false,"n":160,"ex":[],"steps":["가까운 영업점 방문","비대면은 은행 홈페이지에서 증명서 발급 신청","기준일 당일·실명 미확인 계좌는 대면 신청","대리인은 위임 서류 지참","잔액증명서 발급 신청"],"faq":["홈페이지에서 발급이 안 되는 경우도 있나요?","비대면 발급은 본인이 직접 하는 건가요?","영문으로 발급받을 수 있나요?","은행 방문 말고 다른 방법이 있나요?","대리인이 가도 되나요?"],"docs":[["대리인",["인감증명서","통장","신분증","위임장","거래인감"]],["본인",["신분증"]]],"paths":["뱅킹관리 → 증명서발급","뱅킹관리 → 증명서발급/확인"],"menus":["제증명서","보험료 잔액증명서","증명서발급"],"mr":0.169,"a":"visit","gn":2},{"id":53,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"통장정리·이월·재발급·압축기장","u":false,"n":166,"ex":[],"steps":["또는 영업점에서 거래내역서 발급","필요 시 거래내역 출력","기간·입출금 구분 지정해 거래내역 조회","인터넷뱅킹·모바일 로그인"],"faq":["인터넷뱅킹으로 거래내역 출력도 되나요?","정리할 내용이 많으면 무조건 압축기장을 하나요?","통장 거래가 많으면 압축기장을 하나요?","몇 년 지난 거래내역도 확인할 수 있나요?","압축된 거래내역이 나중에 필요하면 어떻게 하나요?"],"docs":[],"paths":["예금/신탁 → 입출식 계좌 해지"],"menus":["예금","경우 메인","다운받으시면 거래내역"],"mr":0.253,"a":"app","gn":1},{"id":54,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"이체확인증·영수증·전자어음 조회","u":false,"n":111,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["이체결과확인메뉴 → 문자보내기메뉴","전자어음 번호 → 수취거부/반환"],"menus":["이체","이체결과확인","문자보내기메뉴"],"mr":0.459,"a":"app","gn":0},{"id":55,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"내 계좌에서 모르는 돈이 빠져나갔을 때","u":true,"n":53,"ex":[],"steps":["회신 전화 대기","금융사고 여부 조사","본인 확인","인지 일자·잔액 확인"],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":1},{"id":56,"big":"예금·통장","mid":"조회·증명","verb":"잔액·내역 보기, 증명서","name":"명세서·우편물 수령지 변경","u":false,"n":0,"ex":[],"steps":["본인확인(성함·주소·전화번호)","이메일 주소 전달","잔고내역 수령 방법을 이메일로 변경"],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":1},{"id":57,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"이체한도 확인·상향","u":false,"n":169,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["계좌관리 → 입출금 → 이체한도 관리","뱅킹관리 → 인터넷뱅킹관리 → 이체한도조회/축소"],"menus":["이체한도조회/축소","뱅킹관리","이체한도 관리"],"mr":0.385,"a":"app","gn":0},{"id":58,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"한도제한계좌 해제","u":false,"n":0,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":59,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"ATM 출금·입금이 안 될 때","u":false,"n":222,"ex":[],"steps":["가까운 영업점 방문","통장 출금 서비스 신청","이체한도 상향은 신분증 지참 후 영업점 방문","무매체 출금 서비스는 영업점에서 신청","자동화기기에서 현금·수표 입금"],"faq":["통장이나 카드 없이도 이체·입금할 수 있나요?","어떻게 신청하나요?","한도를 올리려면 어떻게 하나요?","폰뱅킹으로 이체한도 조정이 가능한가요?","타행수표는 언제 입금 처리되나요?"],"docs":[["본인",["신분증"]]],"paths":["공인인증센처 → 뱅킹이용자관리 → 장기미사용자 이용등록","고객광장-영업점 안내 → 대여금고 → 지도 및 동명도로명"],"menus":["카테고리","장기미사용자 이용등록","지도 및 동명도로명"],"mr":0.072,"a":"visit","gn":3},{"id":60,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"무카드·무통장 출금","u":false,"n":65,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":["1회용 무카드 출금","간편이체","나의정보"],"mr":0.354,"a":"app","gn":0},{"id":61,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"착오송금","u":true,"n":126,"ex":[],"steps":["자금반환 요청 접수","콜센터에 연락","수취 예금주 동의 시 반환"],"faq":["돈은 돌려받을 수 있나요?","예금주 전화번호를 알 수 있나요?","ATM에서 바로 취소가 가능한가요?","예금주 동의는 어떻게 받나요?","예금주가 동의하지 않으면 못 돌려받나요?"],"docs":[],"paths":["이체 → 이체결과조회"],"menus":["이체결과조회"],"mr":0.008,"a":"visit","gn":1},{"id":62,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"보이스피싱·금융사기","u":true,"n":126,"ex":[],"steps":["카드 재발급 신청","카드사 고객센터에 정지 경위 확인","개인정보 수정","비밀번호 재설정"],"faq":["콜센터에서 카드 재발급 신청도 되나요?","그다음 어떻게 해야 하나요?","비밀번호도 다 바꿔야 하나요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":1},{"id":63,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"송금한 계좌·이체내역 확인","u":false,"n":43,"ex":[],"steps":["상담사 상세조회로 실제 예금주 확인","보낼 때는 인터넷뱅킹·모바일 이체 시 통장표시내역 변경 입력","성함·계좌번호로 본인 확인","계좌이체 메뉴의 이체결과조회 선택","해당 계좌 조회"],"faq":["통장표시내역은 어떻게 바꾸나요?","받은 돈을 돌려줄 수 있나요?","보낼 때 예금주명을 바꿔서 보낼 수 있나요?","보낸 사람의 계좌번호를 조회할 수 있나요?","숫자나 특수문자도 입력되나요?"],"docs":[],"paths":[],"menus":["이체","이체결과","거래내역"],"mr":0.721,"a":"app","gn":2},{"id":64,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"이체 수수료","u":false,"n":83,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["지로번호 7자리 입력 → 전자납부번호 입력","내정보관리 → 계좌관리 → 휴면예금조회"],"menus":["전자납부번호 입력","휴면예금조회","수수료면제횟수조회"],"mr":0.157,"a":"app","gn":0},{"id":65,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"자동이체 신청·변경·해지","u":false,"n":38,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.105,"a":"call","gn":0},{"id":66,"big":"예금·통장","mid":"이체·출금","verb":"돈 보내기·찾기","name":"입출금 문자 알림","u":false,"n":54,"ex":[],"steps":["월정액형·건별부과형 중 선택해 가입","앱 로그인","전체메뉴 > 계좌관리 > 전체계좌관리 진입","통지서비스 > SMS입출금통지서비스 선택","앱 설정에서 알림 수신 설정 확인"],"faq":["수수료 감면되는 경우는 없나요?","SMS 입출금통지 서비스는 유료인가요?","계좌·휴대폰 번호가 두 개면 따로 부과되나요?","어플로 어떻게 가입하나요?","월정액형과 건별부과형은 어떻게 다른가요?"],"docs":[],"paths":["뱅킹관리 → 통지서비스 → 우리통지서비스 → SMS우리통지서비스","계좌관리 → 전체계좌관리 → 통지서비스 → SMS입출금통지서비스"],"menus":["SMS우리통지서비스","SMS입출금통지서비스","입출금 통지 서비스"],"mr":0.278,"a":"app","gn":3},{"id":67,"big":"예금·통장","mid":"외환","verb":"환전·해외송금","name":"해외송금·환전·외화예금","u":false,"n":138,"ex":[],"steps":["인터넷뱅킹 가입 시 외화예금계좌를 지급계좌로 지정","인터넷뱅킹으로 해외송금","영업점 방문해 거래외국환은행 지정등록","반환은 신분증 지참 관리영업점 방문 또는 인터넷으로 정정 신청","수취인·계좌번호 변경은 외환골드>해외송금>해외송금변경하기"],"faq":["반환받으려면 영업점에 방문해야 하나요?","해외송금 시 우대 혜택이 있나요?","유학생에게 송금하는 경우에도 방문해야 하나요?","해외송금 후 계좌번호 정정이 가능한가요?","반환받을 때 수수료가 나오나요?"],"docs":[["공통",["재학증명서","신분증"]],["본인",["신분증"]]],"paths":["해외송금 → 송금내역조회 → 일자별송금 내역조회"],"menus":["외환","외화","상품 가입"],"mr":0.333,"a":"visit","gn":3},{"id":68,"big":"예금·통장","mid":"분실·재발급","verb":"잃어버렸을 때","name":"통장·도장 분실 (개인·법인)","u":true,"n":128,"ex":[],"steps":["가까운 영업점 방문","서류 제출","법인 통장 재발급","통장 재발급","우편 수령"],"faq":["챙겨야 하는 서류는 무엇인가요?","가까운 영업점은 어디인가요?","가까운 영업점을 알려주실 수 있나요?","전화로 재발급 받을 수 있나요?","필요한 서류는 무엇인가요?"],"docs":[["법인",["법인등기부등본","사업자등록증","신분증","새 인감","거래인감"]],["대리인",["법인인감증명서","대리인 신분증","사업자등록증","위임장","법인등기부등본"]],["본인",["신분증"]]],"paths":[],"menus":[],"mr":0.0,"a":"visit","gn":9},{"id":69,"big":"예금·통장","mid":"분실·재발급","verb":"잃어버렸을 때","name":"수표 분실","u":true,"n":40,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":0},{"id":70,"big":"카드","mid":"발급","verb":"카드 만들기","name":"신용·체크카드 발급","u":false,"n":492,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["카드 → 이용내역조회 → 교통/후불하이패스카드 이용내역조회","카드 → 카드 소개 탭"],"menus":["내지갑","연체금액 결제일당일결제","나의 카드라는"],"mr":0.191,"a":"app","gn":0},{"id":71,"big":"카드","mid":"이용내역·결제","verb":"쓴 내역·결제","name":"카드 사용내역·결제 확인","u":false,"n":492,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"app","gn":0},{"id":72,"big":"카드","mid":"이용내역·결제","verb":"쓴 내역·결제","name":"현금서비스·카드론·리볼빙","u":false,"n":492,"ex":[],"steps":["통장번호 제공","현금서비스 신청","통장사본 팩스 전송","거래·신용도 검토 결과 확인","다음날 출금"],"faq":["현금서비스는 언제 받을 수 있나요?","신용한도는 얼마나 되나요?","신용카드 가입하라는 문자를 보내셨나요?","통장사본을 팩스로 보낼까요?"],"docs":[["본인",["통장사본"]]],"paths":[],"menus":[],"mr":null,"a":"call","gn":1},{"id":73,"big":"카드","mid":"포인트·혜택","verb":"포인트·혜택","name":"카드 포인트·선불카드·상품권","u":false,"n":492,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":74,"big":"카드","mid":"분실·정지","verb":"잃어버렸을 때","name":"카드 분실·도난","u":true,"n":424,"ex":[],"steps":["본인확인","카드 재발급 신청","영업점 방문","카드 다시 찾아보기","카드 분실신고"],"faq":["전액 보상되나요?","신청하면 돈을 받을 수 있나요?","그 밖에 무엇을 가져가야 하나요?","보상신청서는 어디서 받나요?","일괄 분실신고가 뭔가요?"],"docs":[["공통",["신분증","보상신청서","거래인감","통장"]],["기타",["사실확인원(경찰서 발급)"]],["미성년자(법정대리인)",["가족관계증명서","신분증","거래인감"]]],"paths":["뱅킹관리 → 분실신고 → 보안카드분실신고","고객지원/부가서비스 → 사고신고 → 보안카드/OTP 분실"],"menus":["보안카드분실신고","보안카드/OTP 분실","보안카드/OTP 분실신고"],"mr":0.064,"a":"app","gn":16},{"id":75,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"신용대출·서민금융(햇살론 등)","u":false,"n":221,"ex":[],"steps":["성명·연락처·직장·연봉·재직기간 제공","서류 지참하여 영업점 방문 상담","예상한도·예상금리 조회","자격조건(직군·연간소득·신용등급·재직기간) 충족 여부 확인","대출 가능 심사 받기"],"faq":["보험 약관대출은 영향이 있나요?","연소득이 높을수록 한도가 많이 나오나요?","예상 금리도 알 수 있나요?","방문할 때 어떤 서류를 챙겨야 하나요?","담보대출이 있어도 신용대출이 되나요?"],"docs":[["공통",["진료비영수증","신분증","재직증명서","재직확인서류(공무원증 가능)"]]],"paths":["금융상품 → 대출 → 비상금대출","체험하기 → 전국민"],"menus":["비상금대출","전국민","지정계좌등록"],"mr":0.036,"a":"app","gn":3},{"id":76,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"전세자금대출","u":false,"n":178,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["금융상품 → 대출상품 → 전세자금"],"menus":["전세자금"],"mr":0.073,"a":"app","gn":0},{"id":77,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"주택담보대출","u":false,"n":105,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.01,"a":"call","gn":0},{"id":78,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"학자금대출","u":false,"n":76,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":["대출"],"mr":0.224,"a":"app","gn":0},{"id":79,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"예적금·펀드 담보대출","u":false,"n":0,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":80,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"마이너스통장","u":false,"n":75,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["금융상품 → 대출 → 신용대출"],"menus":["신용대출"],"mr":0.027,"a":"app","gn":0},{"id":81,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"인터넷·모바일로 대출 신청","u":false,"n":91,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["때는 동일하게 대출 → 원금상환/한도해지 → 한도해지","이용하실 때 대출 → 원금상환/한도해지 → 원금상환"],"menus":["대출","인터넷 뱅킹화면","원금상환"],"mr":0.385,"a":"app","gn":0},{"id":82,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"대출금리 인하 요구","u":false,"n":41,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.171,"a":"call","gn":0},{"id":83,"big":"대출","mid":"신청·한도·금리","verb":"돈 빌리기","name":"신용등급 확인·관리","u":false,"n":0,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":84,"big":"대출","mid":"상환·연장","verb":"갚기·연장","name":"대출 상환·만기 연장","u":false,"n":122,"ex":[],"steps":["홈페이지 접속","대출 메뉴 선택","원금상환/한도해지 메뉴 선택","원금상환 메뉴 선택","상단 이자 계산하기 탭 선택"],"faq":["이자 금액이 매번 다른 이유는 무엇인가요?","마이너스통장 대출이자는 언제 출금되나요?","매달 상환액이 가장 낮은 방식은 무엇인가요?","만기일시상환은 어떤 경우에 쓰나요?","원금균등분할상환과 원리금균등상환은 어떻게 다른가요?"],"docs":[],"paths":["증명서발급 → 기타증명서","대출 → 이자납부원금상환 → 대출원리금원금 → 이자상환에 가시면 중도상환"],"menus":["기타증명서","누르시면 대출란에 대출금중도상환","이자상환에 가시면 중도상환"],"mr":0.09,"a":"app","gn":3},{"id":85,"big":"대출","mid":"상환·연장","verb":"갚기·연장","name":"대출·카드대금 연체·압류","u":false,"n":0,"ex":[],"steps":["압류 기관에 압류 금액 직접 문의"],"faq":["압류 금액은 어디서 알 수 있나요?","통장에 잔액이 있는데 현금인출이 안 되는 이유는 무엇인가요?","입금되면 찾을 수도 있나요?","압류계좌인지 모르고 입금해도 그런가요?","다른 사람이 모르고 입금하면 못 찾나요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"partner","gn":1},{"id":86,"big":"대출","mid":"증명·조회","verb":"대출 내역·증명서","name":"대출 내역·부채증명서 (소득공제 증명 포함)","u":false,"n":51,"ex":[],"steps":["온라인고객센터-대출-대출조회 메뉴에서 대출 내역 조회","홈페이지 로그인","창구 방문","보험계약대출 신청","한도상향 동의"],"faq":["인터넷 조회 경로는 어떻게 되나요?","홈페이지에서 대출 가능한 조건은 무엇인가요?","대출 내역을 인터넷으로 확인할 수 있나요?","홈페이지 대출 금액은 왜 제한하나요?","대출 가능금액은 최대 얼마인가요?"],"docs":[],"paths":["뱅킹관리 → 증명서발급 → 금융거래확인서"],"menus":["보험","금융거래확인서"],"mr":0.137,"a":"app","gn":3},{"id":87,"big":"투자·연금","mid":"가입","verb":"가입하기","name":"펀드·CMA·MMF 가입","u":false,"n":166,"ex":[],"steps":["대리인이 서류 지참 후 방문","펀드 가입 신청"],"faq":["수익이 안정적인가요?","대리인이 대신 가입할 수 있나요?","가족이 아닌 제3자가 가도 되나요?","MMF는 영어로 무엇의 약자인가요?","입출금이 자유롭나요?"],"docs":[["대리인",["인감증명서","신분증","대리인 신분증","위임장"]]],"paths":[],"menus":["환매","펀드환매","계좌관리"],"mr":0.114,"a":"visit","gn":1},{"id":88,"big":"투자·연금","mid":"가입","verb":"가입하기","name":"연금저축·연금보험 가입","u":false,"n":509,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["뱅킹관리 → 증명서발급 → 주택자금대출상환증명서 → 발급신청","상담문 → 불친절사례접수"],"menus":["보험료추가납입","발급신청","불친절사례접수"],"mr":0.055,"a":"app","gn":0},{"id":89,"big":"투자·연금","mid":"가입","verb":"가입하기","name":"퇴직연금(IRP·DC·DB) 가입·이전","u":false,"n":509,"ex":[],"steps":["55세 이후 연금으로 수령","퇴직금 수령일로부터 60일 이내 IRP 입금"],"faq":["절세효과가 얼마나 되나요?","IRP 입금 기간에 제한이 있나요?","절세가 가능한 이유는 무엇인가요?","IRP에 퇴직금을 넣으면 퇴직 세금은 어떻게 되나요?","연금 수령 시 절세율은 얼마인가요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":1},{"id":90,"big":"투자·연금","mid":"환매·해지","verb":"해지·찾기","name":"펀드 해지·환매","u":false,"n":67,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["펀드/보험 → 펀드조회 → 예약내역조회 코너","펀드 → 펀드조회 → 예약내역조회 및 취소"],"menus":["예약내역조회","예약내역조회 및 취소","예약내역조회 코너"],"mr":0.522,"a":"app","gn":0},{"id":91,"big":"투자·연금","mid":"환매·해지","verb":"해지·찾기","name":"퇴직연금·보험 중도인출","u":false,"n":509,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":92,"big":"투자·연금","mid":"조회·세금","verb":"수익·세금 확인","name":"펀드 잔고·수익률 조회","u":false,"n":166,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":0},{"id":93,"big":"투자·연금","mid":"조회·세금","verb":"수익·세금 확인","name":"증권계좌 잔고·주식 거래내역","u":false,"n":176,"ex":[],"steps":[],"faq":[],"docs":[],"paths":["계좌조회 → 채권조회"],"menus":["채권조회"],"mr":0.062,"a":"app","gn":0},{"id":94,"big":"투자·연금","mid":"조회·세금","verb":"수익·세금 확인","name":"연말정산·소득공제 증명","u":false,"n":509,"ex":[],"steps":["실손보험금은 해당 연도 안에 청구","연말정산 시 의료비에서 실손보험금 수령액 차감"],"faq":["사업자도 산후조리원 비용 공제가 되나요?","아동수당을 받으면 세액공제가 달라지나요?","어떤 공제항목으로 들어가나요?","얼마까지 공제되나요?","자녀 세액공제는 어떻게 바뀌었나요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":2},{"id":95,"big":"전자금융·인증","mid":"인증서·보안매체","verb":"인증서·OTP","name":"인증서 발급·갱신·다른 기기로 옮기기","u":false,"n":163,"ex":[],"steps":["인터넷뱅킹 접속","이메일에 첨부해 전송","파일명 변경 없이 저장","인증서 관리에서 저장매체 선택","첨부할 인증서 선택 후 고급 클릭"],"faq":["그 다음은 어떻게 하나요?","일반과 고급 중 무엇을 누르나요?","아이디 로그인 방법을 자세히 알려 주세요","내 폰에서처럼 똑같이 사용할 수 있나요?"],"docs":[],"paths":["보안관리 → 당행/타기관 OTP 등록","보안센터 → OTP발생기 → 불량교체 타기관 OTP발생기"],"menus":["당행/타기관 OTP 등록","불량교체 타기관 OTP발생기","다른 기관 인증서"],"mr":0.552,"a":"app","gn":2},{"id":96,"big":"전자금융·인증","mid":"인증서·보안매체","verb":"인증서·OTP","name":"OTP·보안카드 발급·등록","u":false,"n":0,"ex":[],"steps":["앱 로그인","스마트뱅킹으로 대출 신청","전체메뉴 > 비대면실명확인 진입","타행 OTP 등록","당행 OTP 발급 시 신분증 지참 영업점 방문"],"faq":["타행 OTP로도 되나요?","비대면 실명확인센터는 어떻게 이용하나요?","디지털 OTP가 있으면 가능한가요?","이 은행에서 OTP를 발급받을 수도 있나요?","보안매체는 보안카드나 OTP를 말하나요?"],"docs":[["본인",["신분증"]]],"paths":[],"menus":[],"mr":null,"a":"app","gn":1},{"id":97,"big":"전자금융·인증","mid":"인증서·보안매체","verb":"인증서·OTP","name":"보안카드·OTP 분실","u":true,"n":424,"ex":[],"steps":["본인확인","보안카드 재발급","재발급","보안카드 재발급 신청","수령 방법 선택(우편 또는 현장수령)"],"faq":["통장을 잃어버렸으면 어떻게 하나요?","통장을 잃어버렸는데 재발급은 어떻게 하나요?","지금 바로 발급받을 수 있나요?"],"docs":[],"paths":[],"menus":[],"mr":null,"a":"call","gn":4},{"id":98,"big":"전자금융·인증","mid":"비밀번호·잠금","verb":"로그인·비밀번호","name":"로그인·비밀번호 오류·잠김","u":false,"n":151,"ex":[],"steps":["인증서 발급/재발급 메뉴 선택","사이트 공인인증센터 접속","Caps Lock 확인 후 암호 재입력","인증서 재발급 후 새 암호 설정","보안카드 지참 후 모바일로 인증서 재발급 신청"],"faq":["비밀번호는 대소문자를 꼭 구분해서 설정해야 하나요?","보안카드가 없으면 어떻게 해야 하나요?","모바일 재발급 방법을 알려주실 수 있나요?","가까운 영업점이 있나요?","PC 없이 인증서를 재발급할 수 있나요?"],"docs":[["공통",["신분증","이용자ID","자금이체비밀번호","OTP(보안카드)"]],["기타",["보안카드","거래인감","출금통장","신분증"]],["본인",["신분증"]]],"paths":["고객광장 → 개인회원서비스 → 아이디/이용자비밀번호 → 비밀번호 재등록 및","인증/보안 → 공인인증센터 → 인증서관리 → 삭제대상 인증서 → 인증서삭제"],"menus":["비밀번호 재등록 및","인증서 암효 입력","설정"],"mr":0.325,"a":"app","gn":5},{"id":99,"big":"전자금융·인증","mid":"앱·인터넷뱅킹 이용","verb":"앱·인터넷뱅킹 쓰기","name":"인터넷·모바일뱅킹 가입·해지","u":false,"n":0,"ex":[],"steps":["스마트폰 기종 확인","안드로이드 버전 확인","안드로이드 5.0 이상 기기에서 이용","가까운 아무 지점 방문","신분증·통장 제시 후 신청서 작성"],"faq":["휴대폰을 바꿔야 하나요?","도장이 없어도 되나요?","보안카드는 언제 받나요?","통장을 발급받은 지점으로 가야 하나요?","공인인증서는 어디서 발급받나요?"],"docs":[["본인",["통장(계좌번호로 대체 가능)","거래인감","신분증"]]],"paths":[],"menus":[],"mr":null,"a":"call","gn":2},{"id":100,"big":"전자금융·인증","mid":"앱·인터넷뱅킹 이용","verb":"앱·인터넷뱅킹 쓰기","name":"인터넷·모바일뱅킹 이용 방법(첫 이체 등)","u":false,"n":190,"ex":[],"steps":["내통장메모에 원하는 문구 입력","적요란(받는 분 통장 표시)에 원하는 문구 입력","송금 실행","인터넷뱅킹 이체 화면 진입"],"faq":["입력하지 않으면 무엇으로 표시되나요?","문자만 입력되나요?","내통장메모도 직접 입력할 수 있나요?","몇 글자까지 입력되나요?","내통장메모는 무엇인가요?"],"docs":[],"paths":["전자결제 → B2B대출 → B2B대출협력","주계약업체명 → 약정 실행"],"menus":["이체","내에 카드 개설","B2B대출협력"],"mr":0.463,"a":"app","gn":1},{"id":101,"big":"전자금융·인증","mid":"앱·인터넷뱅킹 이용","verb":"앱·인터넷뱅킹 쓰기","name":"간편송금·오픈뱅킹·다른 은행 계좌 조회","u":false,"n":211,"ex":[],"steps":["이체 내용 작성 후 이체하기 클릭","인증서 비밀번호로 로그인","이체 메뉴 선택","인증번호 6자리 입력","은행 앱 실행"],"faq":["이체할 내용을 작성하면 되나요?"],"docs":[],"paths":["스마트금융 → ATM현금출금계좌등록 접속하신","예금출금/계좌이체 → 주민등록번호 입력 → 인증번호6자리 입력 → 계좌비밀번호 입력"],"menus":["이체","결제내역 상세","보험 청구하기"],"mr":0.37,"a":"app","gn":1},{"id":102,"big":"전자금융·인증","mid":"앱·인터넷뱅킹 이용","verb":"앱·인터넷뱅킹 쓰기","name":"홈페이지·전산 장애","u":false,"n":33,"ex":[],"steps":[],"faq":[],"docs":[],"paths":[],"menus":[],"mr":0.0,"a":"call","gn":0}],"urgent":[74,68,69,97,61,62,55],"events":[{"name":"집 구하기·이사","subs":[44,76,77,56]},{"name":"아이가 생겼어요","subs":[45,4,49]},{"name":"해외 유학·출국","subs":[67,52,12]},{"name":"취업·퇴직","subs":[42,89,91,75]},{"name":"연말정산","subs":[94,86]},{"name":"가족이 돌아가셨어요","subs":[47,29]}],"bigs":["보험","예금·통장","카드","대출","투자·연금","전자금융·인증"]}</script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G=JSON.parse($('#gdata').textContent);
+const SUB=Object.fromEntries(G.subs.map(s=>[s.id,s]));
+const CHEV='<svg class="chev" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#B0B8C1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 2 5 5-5 5"/></svg>';
+const CHEV_R=CHEV.replace('#B0B8C1','#F04452');
+const DOWN='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#B0B8C1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>';
+const BACK='<button class="back" data-back aria-label="뒤로"><svg width="14" height="24" viewBox="0 0 14 24" fill="none" stroke="#233027" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 12l10 10"/></svg></button>';
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let SCALE=1;
+
+/* ---------- 탭과 화면 쌓기 ---------- */
+const stacks={home:[$('#vHome')],all:[$('#vAll')],guide:[$('#vGuide')],consult:[$('#vConsult')]};
+let tab='home';
+const top_=()=>stacks[tab].at(-1);
+function replay(el){el.classList.remove('play');void el.offsetWidth;el.classList.add('play')}
+function makeView(html){const v=document.createElement('section');v.className='view off-right';v.innerHTML=`<div class="scroll">${html}<div class="endpad"></div></div>`;$('#screen').insertBefore(v,$('.navfade'));return v}
+function push(v){const cur=top_();void v.offsetWidth;cur.classList.add('off-left');v.classList.remove('off-right');stacks[tab].push(v);replay(v);return v}
+function pop(){const st=stacks[tab];if(st.length<2)return;const cur=st.pop(),pv=st.at(-1);cur.classList.add('off-right');pv.classList.remove('off-left');setTimeout(()=>cur.remove(),460)}
+function popToRoot(){const st=stacks[tab];while(st.length>2)st.splice(1,1)[0].remove();pop()}
+const NAVI={home:0,all:1,guide:2,consult:3};
+function setNav(t){$('#navPill').style.transform=`translateX(${NAVI[t]*100}%)`;
+ document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.nav===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ const on=k=>t===k;
+ document.querySelector('#nav [data-nav="home"] .ic').setAttribute('fill',on('home')?'currentColor':'none');document.querySelector('#nav [data-nav="home"] .hb').setAttribute('fill',on('home')?'#fff':'none');
+ const g=document.querySelector('#nav [data-nav="guide"]');g.querySelector('.ic').setAttribute('fill',on('guide')?'currentColor':'none');g.querySelector('.nd').setAttribute('fill',on('guide')?'#fff':'currentColor');
+ const c=document.querySelector('#nav [data-nav="consult"]');c.querySelector('.ic').setAttribute('fill',on('consult')?'currentColor':'none');c.querySelector('.dots').setAttribute('fill',on('consult')?'#fff':'none')}
+function switchTab(t){
+ if(t===tab){if(stacks[tab].length>1)popToRoot();else top_().querySelector('.scroll').scrollTo({top:0,behavior:'smooth'});return}
+ stacks[tab].forEach(v=>v.classList.add('tabhide'));
+ tab=t;setNav(t);
+ stacks[t].forEach(v=>v.classList.remove('tabhide'));replay(top_());
+ if(t==='all'&&top_()===$('#vAll')){if(st.step===1)renderFlow();riseIn(140);if(!reduce)[$('#flowBack'),...(st.step>1?[$('#flowTitle'),$('#path')]:[])].forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(22px)'},{opacity:1,transform:'none'}],{duration:560,delay:i*55,easing:RISE,fill:'backwards'}))}
+ if(t==='guide'){hideTip();armBars();sweepBuilder()}
+ if(t!=='guide')maybeTip(t==='home'?380:0);
+}
+
+/* ---------- 바텀시트 + 반딧불이 ---------- */
+const layer=$('#sheetLayer'),sheet=$('#sheet');
+{const f=$('#flies');let h='';const R=(a,b)=>a+Math.random()*(b-a);
+ for(let i=0;i<14;i++){h+=`<span class="fly" style="left:${R(4,94).toFixed(1)}%;top:${R(62,95).toFixed(1)}%;--s:${R(1.6,3).toFixed(1)}px;--o:${R(.35,.7).toFixed(2)};--g:${R(3.2,6.5).toFixed(1)}s;--m:${R(7,13).toFixed(1)}s;--dl:-${R(0,6).toFixed(1)}s;--dx:${R(-26,26).toFixed(0)}px;--dy:${R(-22,8).toFixed(0)}px"></span>`}
+ f.innerHTML=h}
+let guideVisited=false,sheetOpen=false,tipDismissed=false;
+function openSheet(){hideTip();sheetOpen=true;layer.classList.add('open');sheet.style.transform=''}
+function closeSheet(){sheetOpen=false;layer.classList.remove('open');sheet.style.transform='';maybeTip(700)}
+$('#closeBtn').onclick=closeSheet;$('#dim').onclick=closeSheet;
+$('#heroBtn').onclick=()=>{guideVisited=true;closeSheet();setTimeout(()=>switchTab('guide'),220)};
+$('#coverBtn').onclick=()=>{guideVisited=true;closeSheet();setTimeout(()=>{switchTab('guide');openDetail(18)},220)};
+{let y0=null,dy=0;const g=$('#grab');
+ g.addEventListener('pointerdown',e=>{y0=e.clientY;dy=0;sheet.style.transition='none';g.setPointerCapture(e.pointerId)});
+ g.addEventListener('pointermove',e=>{if(y0==null)return;dy=Math.max(0,e.clientY-y0)/SCALE;sheet.style.transform=`translateY(${dy}px)`});
+ g.addEventListener('pointerup',()=>{if(y0==null)return;y0=null;sheet.style.transition='';if(dy>110)closeSheet();else sheet.style.transform=''});}
+
+/* ---------- 툴팁: 금융 길잡이를 열기 전까지 홈에서 계속 ---------- */
+let tipTimer;
+function maybeTip(delay){clearTimeout(tipTimer);if(tipDismissed||sheetOpen)return;if($('#tip').classList.contains('show'))return;tipTimer=setTimeout(()=>{if(tab!=='guide'&&!tipDismissed&&!sheetOpen)showTip()},delay)}
+function showTip(){const t=$('#tip');t.classList.remove('show');void t.offsetWidth;t.classList.add('show')}
+function hideTip(){clearTimeout(tipTimer);$('#tip').classList.remove('show')}
+$('#tipCard').addEventListener('click',e=>{if(e.target.closest('#tipX')){tipDismissed=true;hideTip();return}switchTab('guide')});
+$('#tipCard').addEventListener('keydown',e=>{if(e.target===e.currentTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();switchTab('guide')}});
+$('#restart').onclick=()=>{tipDismissed=false;if(tab!=='home')switchTab('home');openSheet()};
+
+/* ---------- 공통 데이터 ---------- */
+const A='#008E24',D='#004E14';
+const TICON={
+ ins:['#E5F8EF',`<path d="M24 10l12 4.5v8.5c0 7.5-5.2 12.5-12 15-6.8-2.5-12-7.5-12-15v-8.5z" fill="#00B76A"/><path d="M24 18v10M19 23h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`],
+ acc:['#E8F3FF',`<rect x="12" y="13" width="24" height="22" rx="4" fill="#3182F6"/><rect x="12" y="13" width="24" height="7" rx="3" fill="#1B64DA"/><rect x="17" y="26" width="10" height="2.4" rx="1.2" fill="#fff"/>`],
+ card:['#F1EDFF',`<rect x="10" y="14" width="28" height="20" rx="4" fill="#7B61FF"/><rect x="10" y="19" width="28" height="4" fill="#5A3FE0"/><rect x="14" y="27" width="8" height="2.4" rx="1.2" fill="#fff"/>`],
+ loan:['#FFF4E5',`<circle cx="24" cy="24" r="13" fill="#FF9F0A"/><path d="M18 18l3 12 3-8 3 8 3-12M17 23.5h14" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`],
+ inv:['#E3F8FB',`<path d="M11 32l8-8 6 5 11-11M29 18h7v7" stroke="#00A3BF" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`],
+ auth:['#EEF0F3',`<path d="M18 21v-4a6 6 0 0 1 12 0v4" stroke="#4E5968" stroke-width="2.6" fill="none"/><rect x="14" y="20" width="20" height="15" rx="4" fill="#4E5968"/><circle cx="24" cy="27.5" r="2" fill="#fff"/>`]};
+const icon=(k,size)=>`<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="${TICON[k][0]}"/>${TICON[k][1]}</svg>`;
+const ORDER=['ins','acc','card','loan','inv','auth'];
+const FLOW={
+ ins:{name:'보험',big:'보험',sub:'가입·청구·사고 보상',topics:[
+  ['사고가 났어요','사고 보상',['자동차 사고','교통사고 피해','누수·일상배상','화재','자전거','휴대품 파손','산재']],
+  ['병원·진단비를 돌려받고 싶어요','보험금 청구',['실손','상해·골절','암 진단금','뇌·심장','수술비','치과']],
+  ['보험에 가입하고 싶어요','가입',['암보험','유병자·고령자','태아·어린이','펫','화재','여행자']],
+  ['내 보험을 확인하거나 바꾸고 싶어요','계약 관리',['가입 보험·보장 내용 확인','계약 변경','보험료 미납·실효·부활','갱신·인상']],
+  ['보험을 해지하고 싶어요','해지·환급',['보험 해지','청약 철회','해지환급금']],
+  ['보험으로 돈을 빌리고 싶어요','계약대출',['보험계약대출']]]},
+ acc:{name:'예금·통장',big:'예금·통장',sub:'이체·조회·증명',topics:[
+  ['거래내역·증명서를 보고 싶어요','조회·증명',['거래내역','잔액증명서','휴면계좌']],
+  ['통장·적금을 만들고 싶어요','개설·가입',['입출금통장 개설','예·적금','청약통장','미성년자 계좌']],
+  ['돈을 보내거나 찾고 싶어요','이체·출금',['이체한도','ATM 출금','착오송금','해외송금·환전']],
+  ['통장을 잃어버렸어요','분실·재발급',['통장·도장 분실','수표 분실']],
+  ['통장을 해지하고 싶어요','해지',['통장·적금 해지']]]},
+ card:{name:'카드',big:'카드',sub:'발급·분실·내역',topics:[
+  ['카드를 만들고 싶어요','발급',['신용·체크카드 발급']],
+  ['쓴 내역·포인트를 보고 싶어요','이용내역·포인트',['이용내역','포인트·캐시백']],
+  ['카드를 잃어버렸어요','분실·정지',['카드 분실·도난']]]},
+ loan:{name:'대출',big:'대출',sub:'신청·상환·연장',topics:[
+  ['대출을 갚거나 연장하고 싶어요','상환·연장',['이자','중도상환','만기연장','자동이체 해지']],
+  ['돈을 빌리고 싶어요','신청·한도·금리',['신용대출','전세자금','주택담보','서민·정책금융(햇살론 등)','학자금']]]},
+ inv:{name:'투자·연금',big:'투자·연금',sub:'연금·펀드',topics:[
+  ['노후를 준비하고 싶어요','연금·퇴직연금',['연금저축','IRP','연말정산']],
+  ['투자 상품을 사거나 팔고 싶어요','가입·환매',['펀드','CMA·MMF','ISA']]]},
+ auth:{name:'인증·앱 이용',big:'전자금융·인증',sub:'앱·인증서·비밀번호',topics:[
+  ['앱이 잘 안 돼요','앱·인터넷뱅킹',['앱 오류','간편결제','알림 서비스']],
+  ['인증서를 받거나 갱신하고 싶어요','인증서',['발급·갱신·이동']],
+  ['비밀번호·잠금을 풀고 싶어요','비밀번호·잠금',['비밀번호 오류','잠금 해제']]]}};
+const FREQ=[['앱 오류','auth','앱 오류'],['거래내역 조회','acc','거래내역'],['예·적금 가입','acc','예·적금'],['대출 이자','loan','이자'],
+ ['인증서 발급·갱신','auth','발급·갱신·이동'],['상해·골절 보험금','ins','상해·골절'],['연금저축','inv','연금저축'],['이체한도','acc','이체한도']];
+const ACT={app:['앱에서 바로','#E6F4EA','#008E24'],call:['상담 필요','#FFF4E0','#8A6100'],visit:['방문 필요','#FDEDEE','#C2414B'],partner:['보험사 연결','#EEF0F8','#4F5596']};
+const badge=a=>`<span class="badge" style="background:${ACT[a][1]};color:${ACT[a][2]}">${ACT[a][0]}</span>`;
+const cleanName=n=>n.replace(/\s*\(.*?\)\s*/g,' ').trim();
+const bigrams=t=>{const s=t.replace(/[^가-힣A-Za-z]/g,'');const o=new Set();for(let i=0;i<s.length-1;i++)o.add(s.slice(i,i+2));if(s.length===1)o.add(s);return o};
+const QFIX={61:'계좌번호를 잘못 눌러서 다른 곳으로 돈이 갔어요',62:'보이스피싱을 당한 것 같은데 어떻게 하죠?',57:'보안카드로 바꾸면 이체 한도가 줄어드나요?',58:'자동화기기 출금한도가 70만 원으로 줄었어요',59:'통장에 입금이 안 되는데 왜 그런가요?',60:'카드 없이 자동화기기에서 출금할 수 있나요?',63:'지난번 이체 내역에서 계좌도 알 수 있을까요?',64:'송금 수수료가 면제되는 통장 있나요?'};
+function quoteOf(s){if(QFIX[s.id])return QFIX[s.id];const nb=bigrams(s.name);let best=null,sc=-1;for(const e of s.ex){const eb=bigrams(e);let k=0;nb.forEach(x=>{if(eb.has(x))k++});const pen=e.length>34?1:0;if(k-pen>sc){sc=k-pen;best=e}}return best||s.ex[0]||''}
+/* 전체 메뉴 소주제 → 상담 데이터 상황들 */
+const ROWREL={'자동차 사고':[31,32,33,36],'예·적금':[43],'앱 오류':[102,98,100],'알림 서비스':[66],'이자':[84,82],'자동이체 해지':[65],'펫':[7],'ISA':[87],'실손':[24],'화재':[34,36],'여행자':[12,38],'교통사고 피해':[32,31,33],'이체한도':[57,58],'휴면계좌':[48],'잔액증명서':[52,51],'산재':[39]};
+function relatedSubs(big,row,taxo,topic){
+ if(ROWREL[row]&&!(row==='화재'&&taxo==='가입'))return ROWREL[row];
+ const rb=bigrams(row),tb=bigrams(taxo+' '+topic);const sc=[];
+ for(const s of G.subs){if(s.big!==big)continue;const nb=bigrams(s.name+' '+s.verb+' '+s.mid);let h=0,k=0;rb.forEach(x=>{if(nb.has(x))h++});if(!h)continue;k=h*3;tb.forEach(x=>{if(nb.has(x))k+=1});if(s.mid===taxo)k+=1;sc.push([k,s.id])}
+ sc.sort((a,b)=>b[0]-a[0]);if(!sc.length)return[];const best=sc[0][0];
+ return sc.filter(x=>x[0]>=best*.6).slice(0,4).map(x=>x[1]);
+}
+
+/* ---------- 전체 메뉴: 한 페이지 3단계 ---------- */
+const st={step:1,cat:null,topic:null};
+let busy=false;
+const EASE='cubic-bezier(.32,.72,0,1)',RISE='cubic-bezier(.2,.8,.2,1)';
+function stageHTML(){
+ if(st.step===1)return `<button class="search" data-a data-toast="검색 화면은 아직 디자인 전이에요"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#8B95A1" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6.5"/><path d="m13.5 13.5 4 4"/></svg>예) 자동이체 끊기, 접촉사고</button>
+  <div class="h3 a" data-a>많이 찾는 일이에요</div>
+  <div class="freqwrap" data-a><div class="hscroll freq" id="freqRow">${FREQ.map(([t,k,r],i)=>`<button class="fchip" data-fk="${k}" data-fr="${r}"><i>${i+1}</i>${t}</button>`).join('')}</div></div>
+  <div class="h3 b" data-a>분야별로 찾기</div>
+  <div class="tiles">${ORDER.map(k=>`<button class="tile" data-a data-cat="${k}"><span class="ic">${icon(k,48)}</span><b>${FLOW[k].name}</b><span class="s">${FLOW[k].sub}</span></button>`).join('')}</div>
+  <div class="h3 c" data-a>찾는 게 없나요?</div>
+  <button class="grow" data-a data-goguide><svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" aria-hidden="true" viewBox="0 0 120 120" fill="none"><defs><linearGradient id="s3_pole" x1="55" y1="20" x2="65" y2="104" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4E6B55"/><stop offset="1" stop-color="#2F4636"/></linearGradient><linearGradient id="s3_boardTop" x1="24" y1="28" x2="96" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9EFEA"/></linearGradient><linearGradient id="s3_boardBottom" x1="96" y1="58" x2="26" y2="82" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#26E055"/><stop offset="1" stop-color="#008E24"/></linearGradient><filter id="s3_soft" x="0" y="0" width="120" height="120" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#004E14" flood-opacity="0.25"/></filter></defs><ellipse id="GroundShadow" cx="60" cy="103" rx="20" ry="4" fill="#004E14" fill-opacity="0.15"/><rect id="Pole" x="55" y="20" width="10" height="83" rx="4" fill="url(#s3_pole)"/><circle cx="60" cy="20" r="6" fill="#4E6B55"/><g id="BoardTop" filter="url(#s3_soft)"><path d="M28 29h55.5a4 4 0 0 1 2.9 1.2l9.6 9.8-9.6 9.8a4 4 0 0 1-2.9 1.2H28a4 4 0 0 1-4-4V33a4 4 0 0 1 4-4z" fill="url(#s3_boardTop)"/><g fill="#C9D4CB"><rect x="33" y="35.5" width="30" height="3.2" rx="1.6"/><rect x="33" y="42" width="20" height="3.2" rx="1.6"/></g></g><g id="BoardBottom" filter="url(#s3_soft)"><path d="M92 59H36.5a4 4 0 0 0-2.9 1.2L24 70l9.6 9.8a4 4 0 0 0 2.9 1.2H92a4 4 0 0 0 4-4V63a4 4 0 0 0-4-4z" fill="url(#s3_boardBottom)"/><g fill="#FFFFFF" fill-opacity="0.85"><rect x="57" y="65.5" width="30" height="3.2" rx="1.6"/><rect x="67" y="72" width="20" height="3.2" rx="1.6"/></g></g><path id="Sparkle" d="M98 14c.8 4.4 2.8 6.4 7.2 7.2v1.6c-4.4.8-6.4 2.8-7.2 7.2h-1.6c-.8-4.4-2.8-6.4-7.2-7.2v-1.6c4.4-.8 6.4-2.8 7.2-7.2z" fill="#26E055"/><path d="M20 84c.5 2.6 1.6 3.7 4.2 4.2v1c-2.6.5-3.7 1.6-4.2 4.2h-1c-.5-2.6-1.6-3.7-4.2-4.2v-1c2.6-.5 3.7-1.6 4.2-4.2z" fill="#8FD3A0"/></svg><span class="t"><b>금융 길잡이 바로가기</b><small>전화 없이 글로 물어봐요</small></span>${CHEV}</button>`;
+ const c=FLOW[st.cat];
+ if(st.step===2)return `<div class="guide" data-a>어떤 일인가요?</div>
+  <div class="cardbox">${c.topics.map((t,i)=>`<button class="r2" data-a data-topic="${i}"><span class="t"><div><b>${t[0]}</b><small>${t[1]}</small></div>${CHEV}</span></button>`).join('')}</div>`;
+ const t=c.topics[st.topic];
+ return `<div class="guide" data-a>자세히 골라 주세요</div>
+  <div class="cardbox c3">${t[2].map((s,i)=>`<button class="r3" data-a data-row="${esc(s)}"><span class="t"><i>${i+1}</i><span class="n">${esc(s)}</span>${CHEV}</span></button>`).join('')}</div>`;
+}
+function renderFlow(){
+ const p=$('#path');p.className='path s'+st.step;
+ $('#flowTitle').hidden=st.step===1;
+ if(st.cat){$('#pIcon').innerHTML=icon(st.cat,32);$('#pCat').textContent=FLOW[st.cat].name}
+ if(st.topic!=null){const t=FLOW[st.cat].topics[st.topic];$('#pTopic').textContent=t[0];$('#pTaxo').textContent=t[1]}
+ $('#stageArea').innerHTML=stageHTML();
+ if(st.step===1)bindDrag($('#freqRow'));
+}
+function riseIn(base=0){if(reduce)return;
+ [...document.querySelectorAll('#stageArea [data-a], #stageArea .cardbox')].forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(22px)'},{opacity:1,transform:'none'}],{duration:560,delay:base+Math.min(i,9)*55,easing:RISE,fill:'backwards'}))}
+function fadeOthers(keep){const els=[...document.querySelectorAll('#stageArea [data-a]')].filter(e=>e!==keep);
+ return Promise.all(els.map(e=>e.animate([{opacity:1},{opacity:0,transform:'translateY(6px) scale(.98)'}],{duration:reduce?0:200,easing:'ease-out',fill:'forwards'}).finished))}
+async function toTop(){const sc=$('#flowScroll');if(sc.scrollTop>4){sc.scrollTo({top:0,behavior:'smooth'});await wait(320)}}
+async function pickCat(key,el){
+ if(busy)return;busy=true;await toTop();
+ const R=el.getBoundingClientRect(),RI=el.querySelector('.ic').getBoundingClientRect();
+ await fadeOthers(el);
+ st.step=2;st.cat=key;st.topic=null;
+ const p=$('#path');p.style.transition='none';renderFlow();void p.offsetWidth;p.style.transition='';
+ if(!reduce){
+  const L=$('#pbg').getBoundingClientRect(),LI=$('#pIcon').getBoundingClientRect();
+  $('#pbg').animate([{transform:`translate(${(R.left-L.left)/SCALE}px,${(R.top-L.top)/SCALE}px) scale(${R.width/L.width},${R.height/L.height})`,background:'#FFFFFF'},{transform:'none',background:'#E6F4EA'}],{duration:480,easing:EASE});
+  const ix=(RI.left-LI.left)/SCALE,iy=(RI.top-LI.top)/SCALE;
+  $('#pIcon').animate([{transform:`translate(${ix}px,${iy}px) scale(${RI.width/LI.width})`},{transform:'none'}],{duration:480,easing:EASE});
+  $('#pCat').animate([{transform:`translate(${ix}px,${iy+40}px)`,opacity:.2},{transform:'none',opacity:1}],{duration:480,easing:EASE});
+  $('#flowTitle').animate([{opacity:0},{opacity:1}],{duration:300});
+  document.querySelector('#pl1 .chg').animate([{opacity:0},{opacity:1}],{duration:260,delay:300,fill:'backwards'});
+ }
+ riseIn(240);await wait(500);busy=false;
+}
+async function pickTopic(i,el){
+ if(busy)return;busy=true;await toTop();
+ const R=el.querySelector('b').getBoundingClientRect();
+ el.closest('.cardbox').classList.add('clear');
+ await fadeOthers(el);
+ st.step=3;st.topic=i;renderFlow();
+ if(!reduce){const L=$('#pTopic').getBoundingClientRect();
+  $('#pTopic').animate([{transform:`translate(${(R.left-L.left)/SCALE}px,${(R.top-L.top)/SCALE}px)`,color:'#233027'},{transform:'none',color:'#004E14'}],{duration:460,easing:EASE});
+  [$('#pTaxo'),document.querySelector('#pl2 .chg'),document.querySelector('#pl2 .corner')].forEach(e=>e.animate([{opacity:0},{opacity:1}],{duration:260,delay:280,fill:'backwards'}))}
+ riseIn(260);await wait(500);busy=false;
+}
+async function goStep(n){
+ if(busy||n===st.step)return;busy=true;
+ await fadeOthers(null);
+ st.step=n;if(n<3)st.topic=null;if(n<2)st.cat=null;
+ renderFlow();riseIn(120);await wait(300);busy=false;
+}
+$('#stageArea').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.cat)return pickCat(b.dataset.cat,b);
+ if(b.dataset.topic)return pickTopic(+b.dataset.topic,b);
+ if(b.dataset.row){const c=FLOW[st.cat],t=c.topics[st.topic];return openRowPage(c,t,b.dataset.row)}
+ if(b.dataset.fk){const c=FLOW[b.dataset.fk];const t=c.topics.find(x=>x[2].includes(b.dataset.fr));return openRowPage(c,t,b.dataset.fr)}
+ if(b.hasAttribute('data-goguide'))return switchTab('guide');
+ if(b.dataset.toast)return toast(b.dataset.toast);
+});
+$('#path').addEventListener('click',e=>{const b=e.target.closest('.chg');if(b)goStep(+b.dataset.chg)});
+$('#flowBack').addEventListener('click',()=>st.step>1?goStep(st.step-1):switchTab('home'));
+function openRowPage(c,t,row){
+ const ids=relatedSubs(c.big,row,t[1],t[0]);
+ if(!ids.length)return toast(`‘${row}’ 안내는 아직 정리 전이에요`);
+ openList({crumb:`${c.name} › ${t[1]}`,title:row,ids,detailCrumb:`${c.name} › ${t[1]} › ${row}`});
+}
+
+/* ---------- 금융 길잡이 ---------- */
+const VLABEL={'잃어버렸을 때':'분실 신고하기','잔액·내역 보기, 증명서':'내역·증명서 보기','통장 해지·정리':'통장 해지하기','환전·해외송금':'환전·해외송금하기',
+ '쓴 내역·결제':'쓴 내역 보기','포인트·혜택':'포인트 쓰기','대출 내역·증명서':'증명서 떼기','갚기·연장':'대출 갚기·연장하기','수익·세금 확인':'수익·세금 확인하기',
+ '해지·찾기':'해지·돈 찾기','인증서·OTP':'인증서·OTP 관리하기','로그인·비밀번호':'로그인 문제 풀기','사고·피해 보상받기':'사고 보상받기','해지·돌려받기':'해지하고 돌려받기'};
+const vl=v=>VLABEL[v]||v;
+const HARD=[63,95,90,100];
+$('#hard').innerHTML=HARD.map((id,i)=>{const s=SUB[id];const pc=Math.round(s.mr*100);return `<div class="hrow"><div class="t"><b>${esc(cleanName(s.name))}</b><div class="bar" style="--bd:${i*140}ms"><i style="--w:${pc}%"></i><span>${pc}%</span></div></div><button class="gobtn" data-sub="${id}">바로가기<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 2.5 3.5 3.5-3.5 3.5"/></svg></button></div>`}).join('');
+$('#events').innerHTML=G.events.map((e,i)=>`<button class="echip" data-ev="${i}">${esc(e.name)}</button>`).join('');
+/* 그래프: 화면에 보일 때 왼쪽부터 채움 */
+const barIO=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('on');barIO.unobserve(e.target)}}),{root:$('#guideScroll'),threshold:.6});
+function armBars(){document.querySelectorAll('#hard .bar').forEach(b=>{b.classList.remove('on');barIO.unobserve(b);setTimeout(()=>barIO.observe(b),350)})}
+
+const bs={big:null,verb:null};
+function sweepBuilder(d){const w=$('#builderWrap');w.classList.remove('sweep');void w.offsetWidth;w.classList.add('sweep')}
+function verbsOf(big){const o=[];G.subs.forEach(s=>{if(s.big===big&&!o.includes(s.verb))o.push(s.verb)});return o}
+function drawBuilder(animate){
+ const b=$('#builder'),W=$('#builderWrap'),h0=W.offsetHeight;
+ const sent=`<div class="sentence"><button class="slot${bs.big?' on':' cur'}" data-slot="big">${bs.big?esc(bs.big):'상품'}</button><span>탭에서</span><button class="slot${bs.verb?' on':(bs.big?' cur':'')}" data-slot="verb">${bs.verb?esc(vl(bs.verb)):'하려는 일'}</button><span>하고 싶어요</span></div>`;
+ let chips,help='';
+ if(!bs.big){chips=G.bigs.map(n=>`<button class="pchip" data-big="${n}">${n}</button>`).join('');help='<div class="bhelp">상품을 먼저 고르세요</div>'}
+ else{chips=verbsOf(bs.big).map(v=>`<button class="pchip" data-verb="${esc(v)}" aria-pressed="${bs.verb===v}">${esc(vl(v))}</button>`).join('');help=bs.verb?'<button class="go" id="goList">안내 보기</button>':'<div class="bhelp">하려는 일을 고르세요</div>'}
+ b.innerHTML=`<h3>지금 하고 싶은 일은 . .</h3>${sent}<div class="wrapchips">${chips}</div>${help}`;
+ b.querySelectorAll('.sentence > *').forEach((el,i,a)=>{if(i&&el.offsetTop>a[0].offsetTop+4)el.style.marginLeft='0'});
+ const h1=W.offsetHeight;if(h0&&h1&&h0!==h1&&!reduce){W.style.overflow='visible';W.animate([{height:h0+'px'},{height:h1+'px'}],{duration:340,easing:'cubic-bezier(.32,.72,0,1)'})}
+ if(animate&&!reduce)[...b.querySelectorAll('.wrapchips button, .bhelp, .go')].forEach((el,i)=>el.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:380,delay:i*35,easing:RISE,fill:'backwards'}));
+}
+$('#builder').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;e.stopPropagation();
+ if(t.dataset.big){bs.big=t.dataset.big;bs.verb=null;drawBuilder(true)}
+ else if(t.dataset.verb){bs.verb=t.dataset.verb;drawBuilder(false);sweepBuilder();const g=$('#goList');if(g&&!reduce)g.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:380,easing:RISE})}
+ else if(t.dataset.slot==='big'){bs.big=null;bs.verb=null;drawBuilder(true)}
+ else if(t.dataset.slot==='verb'&&bs.big){bs.verb=null;drawBuilder(true)}
+ else if(t.id==='goList')openList({crumb:bs.big,title:vl(bs.verb),ids:(bs.big==='예금·통장'&&bs.verb==='돈 보내기·찾기')?[61,62,57,58,59,60,63,64]:G.subs.filter(s=>s.big===bs.big&&s.verb===bs.verb).map(s=>s.id)});
+});
+
+/* ---------- 상담 ---------- */
+$('#cUrgent').innerHTML=G.urgent.map(id=>`<button class="gchip" data-sub="${id}">${esc(cleanName(SUB[id].name))}${CHEV_R}</button>`).join('');
+const CONTACT=[
+ ['#E8F3FF','<path d="M10 14a5 5 0 0 1 5-5h10a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-7l-5 4v-4.3A5 5 0 0 1 10 20z" fill="#3182F6"/><circle cx="15.5" cy="17" r="1.4" fill="#fff"/><circle cx="20" cy="17" r="1.4" fill="#fff"/><circle cx="24.5" cy="17" r="1.4" fill="#fff"/>','채팅 상담','전화 없이 글로 물어봐요'],
+ ['#E5F8EF','<path d="M12 14c0-1.1.9-2 2-2h3l2 5-2.5 1.5a11 11 0 0 0 5 5L23 21l5 2v3c0 1.1-.9 2-2 2A14 14 0 0 1 12 14z" fill="#00B76A"/>','전화 상담','상담사와 바로 통화해요'],
+ ['#FFF4E5','<circle cx="20" cy="20" r="10" fill="#FF9F0A"/><path d="M20 14.5v6l3.5 2.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>','전화 예약','원하는 시간에 상담사가 먼저 전화해요']];
+$('#contact').innerHTML=CONTACT.map(([bg,ic,t,s])=>`<button class="crow" data-toast="${t} 연결 화면은 아직 디자인 전이에요"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="${bg}"/>${ic}</svg><span class="tx"><div><b>${t}</b><small>${s}</small></div>${CHEV}</span></button>`).join('');
+
+/* ---------- 상황 고르기 · 안내 상세 ---------- */
+function openList({crumb,title,ids,sub='어떤 상황인가요?',detailCrumb=null}){
+ const list=ids.map(i=>SUB[i]).filter(Boolean).sort((a,b)=>(b.u-a.u));
+ const v=makeView(`${BACK}<div class="phead rise" style="--d:1"><div class="crumb">${esc(crumb)}</div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>
+  <div class="slist">${list.map((s,i)=>`<button class="scard rise" style="--d:${2+Math.min(i,8)}" data-sub="${s.id}"${detailCrumb?` data-crumb="${esc(detailCrumb)}"`:''}><span class="t"><b>${s.u?'<em>급해요 · </em>':''}${esc(cleanName(s.name))}</b><q>${esc(quoteOf(s))}</q>${badge(s.a)}</span>${CHEV}</button>`).join('')}</div>`);
+ push(v);
+}
+const KEY={
+ app:{border:'#BFE3C9',ic:'<svg width="22" height="22" viewBox="0 0 22 22" fill="none"><rect x="6" y="2" width="10" height="18" rx="2.5" stroke="#008E24" stroke-width="1.8"/><path d="M9.5 16.5h3" stroke="#008E24" stroke-width="1.8" stroke-linecap="round"/></svg>',h:'앱에서 바로 할 수 있어요',p:'이 메뉴로 바로 연결해 드려요.',primary:'이 메뉴로 바로 가기',ghost:['상담 연결']},
+ visit:{border:'#F3C5C9',ic:'<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#C2414B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h18M4 18v-8M8 18v-8M14 18v-8M18 18v-8M2 9h18L11 3z"/></svg>',h:'지점 방문이 필요해요',p:'서류를 준비해서 방문을 예약하세요.',primary:'가까운 지점 방문 예약',ghost:['앱에서 먼저 확인','상담 연결']},
+ call:{border:'#F0DDB0',ic:'<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#8A6100" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v-1a7 7 0 0 1 14 0v1M4 12h2.5v5H5a1 1 0 0 1-1-1zM18 12h-2.5v5H17a1 1 0 0 0 1-1zM15.5 17c0 1.5-1.5 2.5-4.5 2.5"/></svg>',h:'상담사와 확인이 필요해요',p:'앱에서 혼자 처리하기 어려운 일이에요.',primary:'상담 연결',ghost:['앱에서 먼저 확인','전화 예약']},
+ partner:{border:'#D3D6EC',ic:'<svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#4F5596" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2.5l7 2.6v5.4c0 4.6-3 7.6-7 9-4-1.4-7-4.4-7-9V5.1z"/><path d="M8 11l2 2 4-4"/></svg>',h:'보험사에서 처리해요',p:'가입한 보험사로 바로 연결해 드려요.',primary:'보험사 연결',ghost:['필요한 서류 보기','상담 연결']}};
+function openDetail(id,crumb){
+ const s=SUB[id],k=KEY[s.a];
+ const big=s.big==='전자금융·인증'?'인증·앱 이용':s.big;
+ crumb=crumb||`${big} › ${s.mid||vl(s.verb)} › ${cleanName(s.name)}`;
+ let p=k.p;
+ if(s.a==='app'&&(s.paths[0]||s.menus[0]))p=s.paths[0]?`‘${esc(s.paths[0])}’ 메뉴에서 할 수 있어요.`:`‘${esc(s.menus[0])}’ 메뉴에서 할 수 있어요.`;
+ if(id===61)p='서류를 준비해서 방문을 예약하세요.<br>받는 분이 동의하면 돈을 돌려받을 수 있어요.';
+ else if(s.steps[0])p+=`<br>먼저 ‘${esc(s.steps[0])}’부터 하면 돼요.`;
+ const acc=[];const none=m=>`<ul class="qlist ex"><li>${m}</li></ul>`;
+ const steps=id===61?['자금반환 요청 접수','콜센터에 연락해서 상황 알리기','받는 분이 동의하면 돌려받기']:s.steps;
+ acc.push(['필요한 서류',s.docs.length?`<div class="docs">${s.docs.map(([n,d])=>`<h4>${esc(n)}</h4><ul class="qlist">${d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div>`:none('상담으로 필요한 서류를 먼저 확인해 주세요')]);
+ acc.push(['처리 순서',steps.length?`<ol class="steps">${steps.map((x,i)=>`<li><i>${i+1}</i><span>${esc(x)}</span></li>`).join('')}</ol>`:none('상담사가 처리 순서를 안내해 드려요'),steps.length>0]);
+ acc.push(['이어서 많이 묻는 질문',s.faq.length?`<ul class="qlist">${s.faq.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:none('아직 정리된 질문이 없어요')]);
+ acc.push(['이렇게들 물어보셨어요',`<ul class="qlist ex">${s.ex.map(x=>`<li>“${esc(x)}”</li>`).join('')}</ul>`]);
+ const v=makeView(`${BACK}
+  <div class="phead rise" style="--d:1"><div class="crumb g">${esc(crumb)}</div><h1>${esc(cleanName(s.name))}${s.u?'<span class="urgtag">급해요</span>':''}</h1></div>
+  <div class="key rise" style="--d:2;border-color:${k.border}"><div class="top"><span class="ic" style="background:${ACT[s.a][1]}">${k.ic}</span><div>${badge(s.a)}<h2>${k.h}</h2></div></div><p>${p}</p><small>비슷한 상담 ${s.n}건을 바탕으로 정리했어요</small></div>
+  <div class="acts rise" style="--d:3"><button class="primary" data-toast="시안이라 실제로 연결하지는 않아요">${k.primary}</button>${k.ghost.map(g=>`<button class="ghost" data-toast="시안이라 실제로 연결하지는 않아요">${g}</button>`).join('')}</div>
+  ${acc.length?`<div class="dsec rise" style="--d:4">자세히 알아보기</div><div class="accs">${acc.map(([t,body,open],i)=>`<div class="acc rise${open?' open':''}" style="--d:${5+i}"><button aria-expanded="${!!open}">${t}${DOWN}</button><div class="body"><div class="inner">${body}</div></div></div>`).join('')}</div>`:''}
+  <div class="evid rise" style="--d:9">근거: 비슷한 상담 ${s.n}건 · 안내 라벨 ${s.gn}건</div>`);
+ push(v);v.querySelectorAll('.acc.open .body').forEach(b=>b.style.height='auto');
+}
+function toggleAcc(a){const b=a.querySelector('.body');const open=a.classList.toggle('open');a.querySelector('button').setAttribute('aria-expanded',open);
+ if(reduce){b.style.height=open?'auto':'0';return}const h=b.querySelector('.inner').offsetHeight;
+ if(open){b.style.height=h+'px';setTimeout(()=>{if(a.classList.contains('open'))b.style.height='auto'},360)}else{b.style.height=h+'px';void b.offsetHeight;b.style.height='0'}}
+
+/* ---------- 클릭 연결 ---------- */
+$('#screen').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.closest('#sheetLayer')||b.closest('#builder')||b.closest('#stageArea')||b.closest('#tip')||b.closest('#path'))return;
+ if(b.dataset.nav)return switchTab(b.dataset.nav);
+ if(b.hasAttribute('data-back'))return pop();
+ if(b.parentElement.classList.contains('acc'))return toggleAcc(b.parentElement);
+ if(b.dataset.sub)return openDetail(+b.dataset.sub,b.dataset.crumb||null);
+ if(b.dataset.ev){const ev=G.events[+b.dataset.ev];return openList({crumb:'이런 일이 생겼나요?',title:ev.name,ids:ev.subs,sub:'이럴 때 많이 하는 일이에요'})}
+ if(b.dataset.toast)return toast(b.dataset.toast);
+});
+function bindDrag(el){if(!el||el._drag)return;el._drag=1;let sx=0,sl=0,down=false,moved=false;
+ el.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse')return;down=true;moved=false;sx=e.clientX;sl=el.scrollLeft});
+ addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-sx;if(Math.abs(dx)>4){moved=true;el.classList.add('dragging')}if(moved)el.scrollLeft=sl-dx/SCALE});
+ addEventListener('pointerup',()=>{if(!down)return;down=false;setTimeout(()=>el.classList.remove('dragging'),0)});
+ el.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true)}
+
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1700)}
+function fit(){const w=$('#wrap');w.style.transform='';if(innerWidth<=520){w.style.zoom='';SCALE=1;return}SCALE=Math.min(1,(innerHeight-72)/898,(innerWidth-32)/426);w.style.zoom=SCALE}
+addEventListener('resize',fit);fit();
+renderFlow();drawBuilder(false);setNav('home');
+setTimeout(openSheet,450);
+</script>
+
+</body></html>
